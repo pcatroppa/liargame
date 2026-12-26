@@ -1,0 +1,29 @@
+# Liar Game
+
+A small .NET 9 Blazor app and ASP.NET Core API for playing Liar Game (Imposter). Everyone joins the same in-memory game, the captain starts a round, and the API randomly chooses a word and one liar. Players reveal their own assignment one at a time.
+
+## Run locally
+
+Start the API:
+
+```powershell
+dotnet run --project LiarGame.Api
+```
+
+Start the Blazor app in another terminal:
+
+```powershell
+dotnet run --project LiarGame.Web
+```
+
+Open the web URL printed by the frontend. The API Swagger UI is at <http://localhost:5090/swagger>. The frontend expects the API at `http://localhost:5090/`; change `ApiBaseUrl` in `LiarGame.Web/appsettings.json` if needed.
+
+Use `POST /api/words` in Swagger to add a word:
+
+```json
+{
+  "word": "Pineapple"
+}
+```
+
+The player roster, rounds, and word list are held in memory and reset when the API restarts.

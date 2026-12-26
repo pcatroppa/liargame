@@ -1,0 +1,382 @@
+@page "/"
+@implements IDisposable
+@inject GameApiClient GameApi
+@inject IJSRuntime JavaScript
+
+<PageTitle>Liar Game - Find the imposter</PageTitle>
+
+<div class="game-shell">
+    <header class="topbar">
+        <a class="brand" href="/" aria-label="Liar Game home">
+            <span class="brand-mark">?</span>
+            <span>LIAR<span class="brand-accent">GAME</span></span>
+        </a>
+        <div class="live-pill"><span class="live-dot"></span> SAME ROOM, SAME GAME</div>
+    </header>
+
+    <main>
+        <section class="intro">
+            <p class="eyebrow">A game of bluffing and good guesses</p>
+            <h1>One word.<br /><span>One of you doesn't know it.</span></h1>
+            <p class="intro-copy">Everyone gets the secret word. Except the liar. Keep your cool, give a clue, and figure out who’s faking it.</p>
+        </section>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="notice error-notice" role="alert">
+                <span>@_error</span>
+                <button class="notice-dismiss" @onclick="() => _error = null" aria-label="Dismiss error">×</button>
+            </div>
+        }
+
+        <div class="game-grid">
+            <section class="panel player-panel">
+                <div class="panel-heading">
+                    <div>
+                        <p class="eyebrow">YOUR SEAT</p>
+                        <h2>@(_session is null ? "Join the table" : $"Hey, {_session.Name}")</h2>
+                    </div>
+                    <span class="seat-count">@(_snapshot?.Players.Count ?? 0) <span>PLAYING</span></span>
+                </div>
+
+                @if (_session is null)
+                {
+                    <p class="muted">Pick a name so everyone knows who’s in.</p>
+                    <form class="join-form" @onsubmit="JoinGameAsync" @onsubmit:preventDefault>
+                        <label for="player-name">YOUR NAME</label>
+                        <div class="input-row">
+                            <input id="player-name" @bind="_playerName" maxlength="24" placeholder="e.g. Alex" autocomplete="nickname" disabled="@_busy" />
+                            <button class="button button-primary" type="submit" disabled="@_busy || string.IsNullOrWhiteSpace(_playerName)">
+                                @(_busy ? "Joining..." : "Join game")
+                                <span aria-hidden="true">→</span>
+                            </button>
+                        </div>
+                    </form>
+                }
+                else
+                {
+                    <div class="joined-card">
+                        <span class="avatar">@Initial(_session.Name)</span>
+                        <div class="joined-copy">
+                            <strong>@_session.Name</strong>
+                            <span>You’re in. Keep your screen to yourself.</span>
+                        </div>
+                        <span class="checkmark" aria-label="Joined">✓</span>
+                    </div>
+                }
+
+                <div class="roster-heading">
+                    <span>AT THE TABLE</span>
+                    <span>@(_snapshot is null ? "Connecting..." : $"{_snapshot.Players.Count} joined")</span>
+                </div>
+                @if (_snapshot?.Players.Count > 0)
+                {
+                    <div class="player-list">
+                        @foreach (var player in _snapshot.Players)
+                        {
+                            <div class="player-chip">
+                                <span class="avatar avatar-small">@Initial(player)</span>
+                                <span>@player</span>
+                                @if (_session is not null && string.Equals(player, _session.Name, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <span class="you-tag">YOU</span>
+                                }
+                                @if (_snapshot.RoundInProgress && string.Equals(player, _snapshot.CaptainName, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <span class="captain-tag">CAPTAIN</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="empty-roster">Your crew will show up here.</div>
+                }
+            </section>
+
+            <section class="panel round-panel">
+                <div class="panel-heading">
+                    <div>
+                        <p class="eyebrow">THE SECRET WORD</p>
+                        <h2>@(_snapshot?.RoundInProgress == true ? $"Round {_snapshot.RoundNumber}" : "Ready when you are")</h2>
+                    </div>
+                    <span class="round-icon" aria-hidden="true">✦</span>
+                </div>
+
+                @if (_snapshot?.RoundInProgress == true)
+                {
+                    <div class="round-status">
+                        <span class="status-dot"></span>
+                        <span>Round is live</span>
+                        <span class="status-divider">·</span>
+                        <span>@_snapshot.CaptainName is captain</span>
+                    </div>
+
+                    @if (_session is null)
+                    {
+                        <div class="secret-card waiting-card">
+                            <span class="secret-icon">◌</span>
+                            <strong>Round in progress</strong>
+                            <span>Join after this round ends.</span>
+                        </div>
+                    }
+                    else if (_assignment is null)
+                    {
+                        <div class="secret-card">
+                            <span class="secret-icon">✳</span>
+                            <strong>Your secret is ready</strong>
+                            <span>Make sure no one else can see your screen.</span>
+                            <button class="button button-reveal" @onclick="RevealAssignmentAsync" disabled="@_busy">
+                                Reveal my secret <span aria-hidden="true">↗</span>
+                            </button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="secret-card revealed-card @(_assignment.IsLiar ? "liar-card" : "word-card")">
+                            <span class="secret-icon">@(_assignment.IsLiar ? "!" : "✦")</span>
+                            <span class="secret-label">YOUR SECRET</span>
+                            @if (_assignment.IsLiar)
+                            {
+                                <strong class="secret-word">You’re the liar.</strong>
+                                <span class="secret-hint">Blend in. You don’t know the word.</span>
+                            }
+                            else
+                            {
+                                <strong class="secret-word">@_assignment.Word</strong>
+                                <span class="secret-hint">Keep it secret. Give a subtle clue.</span>
+                            }
+                            <button class="hide-secret" @onclick="HideAssignment">Hide my secret</button>
+                        </div>
+                    }
+
+                    @if (IsCaptain)
+                    {
+                        <button class="button button-secondary full-button" @onclick="EndRoundAsync" disabled="@_busy">End round <span aria-hidden="true">→</span></button>
+                    }
+                    else if (_session is not null && _assignment is null)
+                    {
+                        <p class="small-note">Pass the device around. Only reveal when it’s your turn.</p>
+                    }
+                }
+                else
+                {
+                    <div class="secret-card waiting-card">
+                        <span class="secret-icon">✦</span>
+                        <strong>No round yet</strong>
+                        <span>Get everyone in, then deal the secrets.</span>
+                    </div>
+                    <button class="button button-primary full-button" @onclick="StartRoundAsync"
+                            disabled="@(_session is null || (_snapshot?.Players.Count ?? 0) < 2 || _busy)">
+                        @(_busy ? "Setting up..." : "Start a round")
+                        <span aria-hidden="true">→</span>
+                    </button>
+                    @if ((_snapshot?.Players.Count ?? 0) < 2)
+                    {
+                        <p class="small-note">You need at least 2 players to start.</p>
+                    }
+                    else if (_session is not null)
+                    {
+                        <p class="small-note">Whoever starts becomes captain. The word and liar are picked at random.</p>
+                    }
+                }
+            </section>
+        </div>
+
+        <footer class="footer">
+            <span>Made for friends who are very bad at lying.</span>
+            <span>@(_snapshot is null ? "Connecting to game..." : $"{_snapshot.WordCount} words in the deck")</span>
+        </footer>
+    </main>
+</div>
+
+@code {
+    private readonly CancellationTokenSource _stopPolling = new();
+    private StoredSession? _session;
+    private GameSnapshot? _snapshot;
+    private PlayerAssignment? _assignment;
+    private string _playerName = string.Empty;
+    private string? _error;
+    private bool _busy;
+
+    private bool IsCaptain =>
+        _session is not null &&
+        _snapshot?.RoundInProgress == true &&
+        string.Equals(_session.Name, _snapshot.CaptainName, StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            _session = await JavaScript.InvokeAsync<StoredSession?>("liarGame.getSession");
+            _snapshot = await GameApi.GetGameAsync(_stopPolling.Token);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Can’t reach the game service. Make sure the API is running, then refresh.";
+        }
+
+        StateHasChanged();
+        _ = PollGameAsync();
+    }
+
+    private async Task JoinGameAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var result = await GameApi.JoinAsync(_playerName.Trim(), _stopPolling.Token);
+            if (result is not null)
+            {
+                _session = new StoredSession(result.Token, result.Name);
+                await JavaScript.InvokeVoidAsync("liarGame.saveSession", result.Token, result.Name);
+                await RefreshGameAsync();
+            }
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task StartRoundAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            _snapshot = await GameApi.StartRoundAsync(_session.Token, _stopPolling.Token);
+            _assignment = null;
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task EndRoundAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            _snapshot = await GameApi.EndRoundAsync(_session.Token, _stopPolling.Token);
+            _assignment = null;
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RevealAssignmentAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            _assignment = await GameApi.GetAssignmentAsync(_session.Token, _stopPolling.Token);
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void HideAssignment() => _assignment = null;
+
+    private async Task RefreshGameAsync()
+    {
+        var updated = await GameApi.GetGameAsync(_stopPolling.Token);
+        ApplySnapshot(updated);
+    }
+
+    private async Task PollGameAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stopPolling.Token))
+            {
+                try
+                {
+                    var updated = await GameApi.GetGameAsync(_stopPolling.Token);
+                    await InvokeAsync(() =>
+                    {
+                        ApplySnapshot(updated);
+                        StateHasChanged();
+                    });
+                }
+                catch (HttpRequestException)
+                {
+                    await InvokeAsync(() =>
+                    {
+                        _error = "Connection to the game service was lost.";
+                        StateHasChanged();
+                    });
+                }
+            }
+        }
+        catch (OperationCanceledException) when (_stopPolling.IsCancellationRequested)
+        {
+        }
+    }
+
+    private void ApplySnapshot(GameSnapshot? updated)
+    {
+        if (_snapshot?.RoundNumber != updated?.RoundNumber || updated?.RoundInProgress != true)
+        {
+            _assignment = null;
+        }
+
+        _snapshot = updated;
+    }
+
+    private static string Initial(string name) => name.Length == 0 ? "?" : name[..1].ToUpperInvariant();
+
+    public void Dispose()
+    {
+        _stopPolling.Cancel();
+        _stopPolling.Dispose();
+    }
+
+    private sealed record StoredSession(string Token, string Name);
+}
