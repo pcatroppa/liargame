@@ -2,6 +2,7 @@ using LiarGame.Web.Components;
 using LiarGame.Web;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.UseStaticWebAssets();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
