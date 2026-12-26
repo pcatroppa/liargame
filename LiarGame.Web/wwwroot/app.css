@@ -589,44 +589,216 @@ h2 {
 
 @media (max-width: 700px) {
     .game-shell {
-        width: min(100% - 32px, 480px);
+        width: min(100% - 24px, 480px);
     }
 
     .topbar {
-        height: 68px;
+        height: 56px;
     }
 
     .live-pill {
-        font-size: 8px;
+        font-size: 9px;
     }
 
     main {
-        padding-top: 48px;
+        padding: 20px 0 16px;
     }
 
     .intro {
-        margin-bottom: 30px;
+        margin-bottom: 16px;
+    }
+
+    .intro .eyebrow {
+        margin-bottom: 5px;
+        font-size: 10px;
+    }
+
+    h1 {
+        margin-bottom: 0;
+        font-size: clamp(28px, 8vw, 33px);
     }
 
     .intro-copy {
-        max-width: 360px;
-        font-size: 13px;
+        display: none;
     }
 
     .game-grid {
         grid-template-columns: 1fr;
-        gap: 12px;
+        gap: 10px;
     }
 
     .panel {
         min-height: auto;
-        padding: 21px;
+        padding: 15px;
+        border-radius: 12px;
+    }
+
+    .panel-heading {
+        margin-bottom: 13px;
+    }
+
+    .panel-heading .eyebrow {
+        margin-bottom: 4px;
+    }
+
+    h2 {
+        font-size: 20px;
+    }
+
+    .muted {
+        margin-bottom: 12px;
+        font-size: 14px;
+    }
+
+    .join-form label {
+        margin-bottom: 5px;
+        font-size: 11px;
+    }
+
+    .input-row {
+        gap: 7px;
+    }
+
+    .input-row input {
+        height: 44px;
+        padding: 0 10px;
+    }
+
+    .input-row .button {
+        min-height: 44px;
+        gap: 7px;
+        padding: 0 10px;
+        font-size: 14px;
+    }
+
+    .button {
+        font-size: 14px;
+    }
+
+    .joined-copy strong {
+        font-size: 14px;
+    }
+
+    .joined-copy span {
+        font-size: 12px;
+    }
+
+    .leave-button {
+        min-height: 44px;
+        padding: 0 9px;
+        font-size: 12px;
+    }
+
+    .roster-heading {
+        margin: 16px 0 8px;
+        font-size: 10px;
+    }
+
+    .player-list {
+        gap: 6px;
+    }
+
+    .player-chip {
+        min-height: 34px;
+        font-size: 12px;
+    }
+
+    .you-tag,
+    .captain-tag,
+    .first-player-tag {
+        font-size: 8px;
+    }
+
+    .round-status {
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 10px;
+        font-size: 13px;
+    }
+
+    .empty-roster {
+        font-size: 13px;
+    }
+
+    .secret-card strong {
+        font-size: 19px;
+    }
+
+    .secret-card > span:last-of-type {
+        font-size: 13px;
+    }
+
+    .secret-label {
+        font-size: 10px;
+    }
+
+    .secret-card .secret-word {
+        font-size: 28px;
+    }
+
+    .secret-card .secret-hint {
+        font-size: 14px;
+    }
+
+    .hint-card span {
+        font-size: 10px;
+    }
+
+    .secret-card .hint-card strong {
+        font-size: 22px;
+    }
+
+    .small-note {
+        font-size: 12px;
+    }
+
+    .secret-card,
+    .waiting-card {
+        min-height: 130px;
+        padding: 14px;
+    }
+
+    .secret-icon {
+        display: none;
+    }
+
+    .button-reveal,
+    .full-button {
+        min-height: 44px;
+        margin-top: 8px;
+    }
+
+    .small-note {
+        margin-top: 8px;
+    }
+
+    .hint-card {
+        gap: 4px;
+        margin-top: 8px;
+        padding: 8px 14px;
+    }
+
+    .hide-secret {
+        min-height: 44px;
+        margin-top: 8px;
+        font-size: 12px;
+    }
+
+    .notice {
+        font-size: 14px;
+    }
+
+    .notice-dismiss {
+        min-width: 44px;
+        min-height: 44px;
     }
 
     .footer {
         flex-direction: column;
         align-items: center;
-        margin: 18px 0;
+        gap: 5px;
+        margin: 12px 0;
+        font-size: 11px;
         text-align: center;
     }
 }
@@ -638,10 +810,12 @@ h2 {
 
     .live-pill {
         gap: 6px;
-        font-size: 7px;
+        font-size: 9px;
         letter-spacing: .04em;
     }
+}
 
+@media (max-width: 360px) {
     .input-row {
         flex-direction: column;
     }
