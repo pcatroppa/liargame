@@ -22,7 +22,7 @@ public sealed class GameService
     private string? _liarToken;
     private bool _roundInProgress;
 
-    public JoinResult Join(string name)
+    public JoinResult Join(string name, string deviceId)
     {
         var cleanName = name.Trim();
         if (cleanName.Length is < 1 or > 24)
@@ -30,9 +30,23 @@ public sealed class GameService
             throw new GameRuleException("Name must be between 1 and 24 characters.");
         }
 
+        if (!Guid.TryParseExact(deviceId, "N", out _))
+        {
+            throw new GameRuleException("Device session is invalid. Reload the page and try again.");
+        }
+
         lock (_gate)
         {
             RemoveInactivePlayers();
+
+            var existingPlayerIndex = _players.FindIndex(player =>
+                string.Equals(player.DeviceId, deviceId, StringComparison.Ordinal));
+            if (existingPlayerIndex >= 0)
+            {
+                var existingPlayer = _players[existingPlayerIndex] with { LastSeenAt = DateTimeOffset.UtcNow };
+                _players[existingPlayerIndex] = existingPlayer;
+                return new JoinResult(existingPlayer.Token, existingPlayer.Name);
+            }
 
             if (_roundInProgress)
             {
@@ -45,7 +59,7 @@ public sealed class GameService
             }
 
             var token = Guid.NewGuid().ToString("N");
-            _players.Add(new Player(token, cleanName, DateTimeOffset.UtcNow));
+            _players.Add(new Player(token, cleanName, deviceId, DateTimeOffset.UtcNow));
             return new JoinResult(token, cleanName);
         }
     }
@@ -221,7 +235,7 @@ public sealed class GameService
     private GameSnapshot CreateSnapshot() =>
         new(_roundNumber, _roundInProgress, _captainName, _players.Select(player => player.Name).ToArray(), _words.Count);
 
-    private sealed record Player(string Token, string Name, DateTimeOffset LastSeenAt);
+    private sealed record Player(string Token, string Name, string DeviceId, DateTimeOffset LastSeenAt);
 }
 
 public sealed class GameRuleException(string message) : Exception(message);

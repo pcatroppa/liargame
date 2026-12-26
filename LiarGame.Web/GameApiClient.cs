@@ -7,8 +7,8 @@ public sealed class GameApiClient(HttpClient http)
     public Task<GameSnapshot?> GetGameAsync(CancellationToken cancellationToken = default) =>
         http.GetFromJsonAsync<GameSnapshot>("api/game", cancellationToken);
 
-    public Task<JoinResult?> JoinAsync(string name, CancellationToken cancellationToken = default) =>
-        PostAsync<JoinResult>("api/game/players", new JoinRequest(name), cancellationToken);
+    public Task<JoinResult?> JoinAsync(string name, string deviceId, CancellationToken cancellationToken = default) =>
+        PostAsync<JoinResult>("api/game/players", new JoinRequest(name, deviceId), cancellationToken);
 
     public Task HeartbeatAsync(string token, CancellationToken cancellationToken = default) =>
         PostWithoutResponseAsync("api/game/players/heartbeat", new PlayerSession(token), cancellationToken);
@@ -53,7 +53,7 @@ public sealed class GameApiClient(HttpClient http)
     }
 
     private sealed record ApiError(string? Message);
-    private sealed record JoinRequest(string Name);
+    private sealed record JoinRequest(string Name, string DeviceId);
     private sealed record PlayerSession(string Token);
 }
 

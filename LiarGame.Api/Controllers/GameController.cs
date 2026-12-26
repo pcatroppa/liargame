@@ -14,7 +14,7 @@ public sealed class GameController(GameService game) : ControllerBase
     {
         try
         {
-            return Ok(game.Join(request.Name ?? string.Empty));
+            return Ok(game.Join(request.Name ?? string.Empty, request.DeviceId ?? string.Empty));
         }
         catch (GameRuleException exception)
         {
@@ -89,6 +89,6 @@ public sealed class GameController(GameService game) : ControllerBase
     }
 }
 
-public sealed record JoinRequest(string? Name);
+public sealed record JoinRequest(string? Name, string? DeviceId);
 
 public sealed record PlayerSession(string Token);

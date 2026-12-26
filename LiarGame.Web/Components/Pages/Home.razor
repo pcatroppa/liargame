@@ -200,6 +200,7 @@
     private GameSnapshot? _snapshot;
     private PlayerAssignment? _assignment;
     private string _playerName = string.Empty;
+    private string _deviceId = string.Empty;
     private string? _error;
     private DateTimeOffset _lastHeartbeatSentAt = DateTimeOffset.MinValue;
     private bool _busy;
@@ -218,19 +219,26 @@
 
         try
         {
+            _deviceId = await JavaScript.InvokeAsync<string>("liarGame.getDeviceId");
             _session = await JavaScript.InvokeAsync<StoredSession?>("liarGame.getSession");
+            var savedName = _session?.Name ?? await JavaScript.InvokeAsync<string?>("liarGame.getSavedName");
+
             if (_session is not null)
             {
                 try
                 {
                     await GameApi.HeartbeatAsync(_session.Token, _stopPolling.Token);
                     _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
+                    await JavaScript.InvokeVoidAsync("liarGame.saveSession", _session.Token, _session.Name);
                 }
                 catch (HttpRequestException exception) when (IsExpiredSession(exception))
                 {
-                    await ClearPlayerSessionAsync();
-                    _error = "Your previous session expired. Join the game again.";
+                    await RestorePlayerAsync(savedName!);
                 }
+            }
+            else if (!string.IsNullOrWhiteSpace(savedName))
+            {
+                await RestorePlayerAsync(savedName);
             }
 
             _snapshot = await GameApi.GetGameAsync(_stopPolling.Token);
@@ -250,12 +258,15 @@
         _error = null;
         try
         {
-            var result = await GameApi.JoinAsync(_playerName.Trim(), _stopPolling.Token);
+            if (string.IsNullOrWhiteSpace(_deviceId))
+            {
+                _deviceId = await JavaScript.InvokeAsync<string>("liarGame.getDeviceId");
+            }
+
+            var result = await GameApi.JoinAsync(_playerName.Trim(), _deviceId, _stopPolling.Token);
             if (result is not null)
             {
-                _session = new StoredSession(result.Token, result.Name);
-                _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
-                await JavaScript.InvokeVoidAsync("liarGame.saveSession", result.Token, result.Name);
+                await SavePlayerSessionAsync(result);
                 await RefreshGameAsync();
             }
         }
@@ -414,8 +425,11 @@
                     {
                         if (IsExpiredSession(exception))
                         {
-                            await ClearPlayerSessionAsync();
-                            _error = "Your player session expired. Join the game again.";
+                            var playerName = _session?.Name;
+                            if (!string.IsNullOrWhiteSpace(playerName))
+                            {
+                                await RestorePlayerAsync(playerName);
+                            }
                         }
                         else
                         {
@@ -430,6 +444,33 @@
         catch (OperationCanceledException) when (_stopPolling.IsCancellationRequested)
         {
         }
+    }
+
+    private async Task RestorePlayerAsync(string name)
+    {
+        try
+        {
+            var result = await GameApi.JoinAsync(name, _deviceId, _stopPolling.Token);
+            if (result is not null)
+            {
+                await SavePlayerSessionAsync(result);
+                _error = null;
+            }
+        }
+        catch (HttpRequestException exception)
+        {
+            await JavaScript.InvokeVoidAsync("liarGame.clearSessionToken");
+            _session = null;
+            _playerName = name;
+            _error = exception.Message;
+        }
+    }
+
+    private async Task SavePlayerSessionAsync(JoinResult result)
+    {
+        _session = new StoredSession(result.Token, result.Name);
+        _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
+        await JavaScript.InvokeVoidAsync("liarGame.saveSession", result.Token, result.Name);
     }
 
     private async Task ClearPlayerSessionAsync()
