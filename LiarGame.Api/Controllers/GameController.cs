@@ -22,6 +22,33 @@ public sealed class GameController(GameService game) : ControllerBase
         }
     }
 
+    [HttpPost("players/heartbeat")]
+    public IActionResult Heartbeat([FromBody] PlayerSession request)
+    {
+        try
+        {
+            game.Heartbeat(request.Token);
+            return NoContent();
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
+
+    [HttpPost("players/leave")]
+    public ActionResult<GameSnapshot> Leave([FromBody] PlayerSession request)
+    {
+        try
+        {
+            return Ok(game.Leave(request.Token));
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
+
     [HttpPost("rounds")]
     public ActionResult<GameSnapshot> StartRound([FromBody] PlayerSession request)
     {

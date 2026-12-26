@@ -7,5 +7,14 @@ window.liarGame = {
     saveSession: (token, name) => {
         sessionStorage.setItem("liargame.token", token);
         sessionStorage.setItem("liargame.name", name);
-    }
+    },
+    clearSession: () => {
+        sessionStorage.removeItem("liargame.token");
+        sessionStorage.removeItem("liargame.name");
+    },
+    confirmLeave: (roundInProgress) => window.confirm(
+        roundInProgress
+            ? "Leaving will end this round for everyone. Leave the game?"
+            : "Leave the game?"
+    )
 };

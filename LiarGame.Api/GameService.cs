@@ -2,6 +2,8 @@ namespace LiarGame.Api;
 
 public sealed class GameService
 {
+    private static readonly TimeSpan PlayerInactivityTimeout = TimeSpan.FromMinutes(15);
+
     private static readonly string[] StarterWords =
     [
         "Airport", "Bicycle", "Campfire", "Coconut", "Dinosaur", "Elevator",
@@ -30,6 +32,8 @@ public sealed class GameService
 
         lock (_gate)
         {
+            RemoveInactivePlayers();
+
             if (_roundInProgress)
             {
                 throw new GameRuleException("A round is in progress. Join after the captain ends it.");
@@ -41,7 +45,7 @@ public sealed class GameService
             }
 
             var token = Guid.NewGuid().ToString("N");
-            _players.Add(new Player(token, cleanName));
+            _players.Add(new Player(token, cleanName, DateTimeOffset.UtcNow));
             return new JoinResult(token, cleanName);
         }
     }
@@ -50,12 +54,35 @@ public sealed class GameService
     {
         lock (_gate)
         {
-            return new GameSnapshot(
-                _roundNumber,
-                _roundInProgress,
-                _captainName,
-                _players.Select(player => player.Name).ToArray(),
-                _words.Count);
+            RemoveInactivePlayers();
+            return CreateSnapshot();
+        }
+    }
+
+    public void Heartbeat(string token)
+    {
+        lock (_gate)
+        {
+            RemoveInactivePlayers();
+            var player = FindPlayer(token);
+            var index = _players.IndexOf(player);
+            _players[index] = player with { LastSeenAt = DateTimeOffset.UtcNow };
+        }
+    }
+
+    public GameSnapshot Leave(string token)
+    {
+        lock (_gate)
+        {
+            RemoveInactivePlayers();
+            var player = FindPlayer(token);
+            if (_roundInProgress)
+            {
+                EndCurrentRound();
+            }
+
+            _players.Remove(player);
+            return CreateSnapshot();
         }
     }
 
@@ -91,6 +118,7 @@ public sealed class GameService
     {
         lock (_gate)
         {
+            RemoveInactivePlayers();
             if (_roundInProgress)
             {
                 throw new GameRuleException("End the current round before starting another.");
@@ -116,6 +144,7 @@ public sealed class GameService
     {
         lock (_gate)
         {
+            RemoveInactivePlayers();
             FindPlayer(token);
             if (!_roundInProgress)
             {
@@ -127,11 +156,7 @@ public sealed class GameService
                 throw new GameRuleException("Only the captain can end the round.");
             }
 
-            _roundInProgress = false;
-            _word = null;
-            _liarToken = null;
-            _captainToken = null;
-            _captainName = null;
+            EndCurrentRound();
             return CreateSnapshot();
         }
     }
@@ -140,6 +165,7 @@ public sealed class GameService
     {
         lock (_gate)
         {
+            RemoveInactivePlayers();
             var player = FindPlayer(token);
             if (!_roundInProgress)
             {
@@ -160,10 +186,42 @@ public sealed class GameService
         _players.FirstOrDefault(player => string.Equals(player.Token, token, StringComparison.Ordinal))
         ?? throw new GameRuleException("Player session not found. Join the game again.");
 
+    private void RemoveInactivePlayers()
+    {
+        var cutoff = DateTimeOffset.UtcNow - PlayerInactivityTimeout;
+        var inactivePlayers = _players
+            .Where(player => player.LastSeenAt < cutoff)
+            .ToArray();
+
+        if (inactivePlayers.Length == 0)
+        {
+            return;
+        }
+
+        if (_roundInProgress)
+        {
+            EndCurrentRound();
+        }
+
+        foreach (var player in inactivePlayers)
+        {
+            _players.Remove(player);
+        }
+    }
+
+    private void EndCurrentRound()
+    {
+        _roundInProgress = false;
+        _word = null;
+        _liarToken = null;
+        _captainToken = null;
+        _captainName = null;
+    }
+
     private GameSnapshot CreateSnapshot() =>
         new(_roundNumber, _roundInProgress, _captainName, _players.Select(player => player.Name).ToArray(), _words.Count);
 
-    private sealed record Player(string Token, string Name);
+    private sealed record Player(string Token, string Name, DateTimeOffset LastSeenAt);
 }
 
 public sealed class GameRuleException(string message) : Exception(message);

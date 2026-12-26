@@ -27,3 +27,5 @@ Use `POST /api/words` in Swagger to add a word:
 ```
 
 The player roster, rounds, and word list are held in memory and reset when the API restarts.
+
+Players can use **Leave game** to remove themselves immediately. Players who stop sending heartbeats are removed after 15 minutes; if someone leaves or times out during a round, that round ends so remaining assignments stay valid.

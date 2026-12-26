@@ -10,6 +10,12 @@ public sealed class GameApiClient(HttpClient http)
     public Task<JoinResult?> JoinAsync(string name, CancellationToken cancellationToken = default) =>
         PostAsync<JoinResult>("api/game/players", new JoinRequest(name), cancellationToken);
 
+    public Task HeartbeatAsync(string token, CancellationToken cancellationToken = default) =>
+        PostWithoutResponseAsync("api/game/players/heartbeat", new PlayerSession(token), cancellationToken);
+
+    public Task<GameSnapshot?> LeaveAsync(string token, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>("api/game/players/leave", new PlayerSession(token), cancellationToken);
+
     public Task<GameSnapshot?> StartRoundAsync(string token, CancellationToken cancellationToken = default) =>
         PostAsync<GameSnapshot>("api/game/rounds", new PlayerSession(token), cancellationToken);
 
@@ -27,6 +33,21 @@ public sealed class GameApiClient(HttpClient http)
             return await response.Content.ReadFromJsonAsync<T>(cancellationToken);
         }
 
+        await ThrowForErrorAsync(response, cancellationToken);
+        return default;
+    }
+
+    private async Task PostWithoutResponseAsync(string path, object payload, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync(path, payload, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            await ThrowForErrorAsync(response, cancellationToken);
+        }
+    }
+
+    private static async Task ThrowForErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
         var body = await response.Content.ReadFromJsonAsync<ApiError>(cancellationToken);
         throw new HttpRequestException(body?.Message ?? $"The game service returned {(int)response.StatusCode}.");
     }
