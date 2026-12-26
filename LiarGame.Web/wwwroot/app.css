@@ -365,6 +365,15 @@ h2 {
     background: #342a40;
 }
 
+.first-player-tag {
+    padding: 3px 4px;
+    border-radius: 3px;
+    color: #a9d8ff;
+    background: #223442;
+    font: 7px 'DM Mono', monospace;
+    letter-spacing: .1em;
+}
+
 .empty-roster {
     padding: 15px 0;
     color: #666860;
@@ -509,6 +518,28 @@ h2 {
     margin-top: 5px;
     color: #999b91;
     font-size: 11px;
+}
+
+.hint-card {
+    display: grid;
+    min-width: 130px;
+    gap: 5px;
+    margin-top: 12px;
+    padding: 10px 20px;
+    border: 1px solid #625033;
+    border-radius: 8px;
+    background: #292319;
+}
+
+.hint-card span {
+    color: #b7a074;
+    font: 8px 'DM Mono', monospace;
+    letter-spacing: .1em;
+}
+
+.secret-card .hint-card strong {
+    color: #f1d49a;
+    font: 600 18px 'Space Grotesk', sans-serif;
 }
 
 .hide-secret {

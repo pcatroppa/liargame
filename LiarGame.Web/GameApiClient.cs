@@ -63,6 +63,7 @@ public sealed record GameSnapshot(
     int RoundNumber,
     bool RoundInProgress,
     string? CaptainName,
+    string? FirstPlayerName,
     IReadOnlyList<string> Players,
     int WordCount);
 
@@ -71,4 +72,6 @@ public sealed record PlayerAssignment(
     bool IsLiar,
     string? Word,
     int RoundNumber,
-    string CaptainName);
+    string CaptainName,
+    bool IsFirstPlayer,
+    string? Hint);
