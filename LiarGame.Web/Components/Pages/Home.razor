@@ -86,6 +86,10 @@
                                 {
                                     <span class="captain-tag">CAPTAIN</span>
                                 }
+                                @if (_snapshot.RoundInProgress && string.Equals(player, _snapshot.FirstPlayerName, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <span class="first-player-tag">FIRST</span>
+                                }
                             </div>
                         }
                     </div>
@@ -111,7 +115,7 @@
                         <span class="status-dot"></span>
                         <span>Round is live</span>
                         <span class="status-divider">·</span>
-                        <span>@_snapshot.CaptainName is captain</span>
+                        <span>@_snapshot.FirstPlayerName goes first</span>
                     </div>
 
                     @if (_session is null)
@@ -141,12 +145,23 @@
                             @if (_assignment.IsLiar)
                             {
                                 <strong class="secret-word">You’re the liar.</strong>
-                                <span class="secret-hint">Blend in. You don’t know the word.</span>
+                                @if (_assignment.IsFirstPlayer && _assignment.Hint is not null)
+                                {
+                                    <span class="secret-hint">You are first. Use this hint to make a believable clue.</span>
+                                    <div class="hint-card">
+                                        <span>YOUR HINT</span>
+                                        <strong>@_assignment.Hint</strong>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="secret-hint">Listen for the first clue and blend in.</span>
+                                }
                             }
                             else
                             {
                                 <strong class="secret-word">@_assignment.Word</strong>
-                                <span class="secret-hint">Keep it secret. Give a subtle clue.</span>
+                                <span class="secret-hint">@(_assignment.IsFirstPlayer ? "You are first. Give the first clue." : "Keep it secret. Give a subtle clue.")</span>
                             }
                             <button class="hide-secret" @onclick="HideAssignment">Hide my secret</button>
                         </div>

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LiarGame.Api.Controllers;
@@ -14,8 +15,10 @@ public sealed class WordsController(GameService game) : ControllerBase
     {
         try
         {
-            var word = game.AddWord(request.Word ?? string.Empty);
-            return CreatedAtAction(nameof(GetWords), new { word }, new WordRequest(word));
+            var word = game.AddWord(request.Word ?? string.Empty, request.Hint ?? string.Empty);
+            return CreatedAtAction(
+                nameof(GetWords),
+                new WordRequest(word.Word, word.Hint));
         }
         catch (GameRuleException exception)
         {
@@ -24,4 +27,6 @@ public sealed class WordsController(GameService game) : ControllerBase
     }
 }
 
-public sealed record WordRequest(string? Word);
+public sealed record WordRequest(
+    [param: Required] string? Word,
+    [param: Required] string? Hint);

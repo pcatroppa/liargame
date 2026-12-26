@@ -18,11 +18,12 @@ dotnet run --project LiarGame.Web
 
 Open the web URL printed by the frontend. The API Swagger UI is at <http://localhost:5090/swagger>. The frontend expects the API at `http://localhost:5090/`; change `ApiBaseUrl` in `LiarGame.Web/appsettings.json` if needed.
 
-Use `POST /api/words` in Swagger to add a word:
+Use `POST /api/words` in Swagger to add a word and the hint shown to the liar if they go first:
 
 ```json
 {
-  "word": "Pineapple"
+  "word": "Pineapple",
+  "hint": "Tropical"
 }
 ```
 
