@@ -87,8 +87,49 @@ public sealed class GameController(GameService game) : ControllerBase
             return Conflict(new { message = exception.Message });
         }
     }
+
+    [HttpPost("player-status")]
+    public ActionResult<PlayerGameStatus> GetPlayerStatus([FromBody] PlayerSession request)
+    {
+        try
+        {
+            return Ok(game.GetPlayerStatus(request.Token));
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
+
+    [HttpPost("vote-request")]
+    public ActionResult<GameSnapshot> RequestVote([FromBody] PlayerSession request)
+    {
+        try
+        {
+            return Ok(game.RequestVote(request.Token));
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
+
+    [HttpPost("votes")]
+    public ActionResult<GameSnapshot> CastVote([FromBody] VoteCastRequest request)
+    {
+        try
+        {
+            return Ok(game.CastVote(request.Token, request.PlayerName ?? string.Empty));
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
 }
 
 public sealed record JoinRequest(string? Name, string? DeviceId);
 
 public sealed record PlayerSession(string Token);
+
+public sealed record VoteCastRequest(string Token, string? PlayerName);

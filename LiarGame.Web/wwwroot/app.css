@@ -374,6 +374,15 @@ h2 {
     letter-spacing: .1em;
 }
 
+.eliminated-tag {
+    padding: 3px 4px;
+    border-radius: 3px;
+    color: #d3a29a;
+    background: #3a2825;
+    font: 7px 'DM Mono', monospace;
+    letter-spacing: .1em;
+}
+
 .empty-roster {
     padding: 15px 0;
     color: #666860;
@@ -529,6 +538,131 @@ h2 {
     border: 1px solid #625033;
     border-radius: 8px;
     background: #292319;
+}
+
+.voting-panel {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 15px;
+    border: 1px solid #34362f;
+    border-radius: 11px;
+    background: #141511;
+}
+
+.vote-panel-heading,
+.vote-request-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.vote-panel-heading .eyebrow,
+.vote-request-row .eyebrow {
+    margin-bottom: 4px;
+}
+
+.vote-panel-heading h3 {
+    margin: 0;
+    font: 600 18px 'Space Grotesk', sans-serif;
+}
+
+.vote-count {
+    flex: 0 0 auto;
+    padding: 6px 9px;
+    border: 1px solid #34362f;
+    border-radius: 7px;
+    color: #a2ff5b;
+    font: 12px 'DM Mono', monospace;
+}
+
+.vote-feedback,
+.vote-request-count {
+    margin: 0;
+    color: #9a9c94;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.vote-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.vote-choice {
+    display: flex;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 11px;
+    border: 1px solid #3b3d35;
+    border-radius: 8px;
+    color: #e8e7e1;
+    background: #1c1e19;
+    font-size: 13px;
+    text-align: left;
+}
+
+.vote-choice:not(:disabled):hover {
+    border-color: #747d65;
+    background: #252820;
+}
+
+.vote-you-tag {
+    flex: 0 0 auto;
+    color: #a2ff5b;
+    font: 9px 'DM Mono', monospace;
+}
+
+.vote-request-row {
+    align-items: flex-end;
+}
+
+.vote-request-button {
+    min-height: 44px;
+}
+
+.vote-result {
+    display: grid;
+    gap: 4px;
+    padding: 11px 12px;
+    border: 1px solid #5b4530;
+    border-radius: 8px;
+    color: #d7d0c2;
+    background: #211d17;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.vote-result strong {
+    color: #f0dfbd;
+    font-size: 13px;
+}
+
+.tie-result {
+    border-color: #41443a;
+    background: #1a1b17;
+}
+
+.game-over-card {
+    border-color: #526841;
+    background:
+        radial-gradient(ellipse at 50% 0%, rgba(162, 255, 91, .17), transparent 75%),
+        #171b14;
+}
+
+.game-over-word {
+    margin-top: 7px;
+    color: #9a9c94;
+    font-size: 12px;
+}
+
+.game-over-word strong {
+    color: #a2ff5b;
 }
 
 .hint-card span {
@@ -700,6 +834,31 @@ h2 {
 
     .player-chip {
         min-height: 34px;
+    }
+
+    .voting-panel {
+        padding: 13px;
+    }
+
+    .vote-options {
+        grid-template-columns: 1fr;
+    }
+
+    .vote-choice,
+    .vote-request-button {
+        min-height: 46px;
+        font-size: 14px;
+    }
+
+    .vote-feedback,
+    .vote-request-count,
+    .vote-result,
+    .game-over-word {
+        font-size: 13px;
+    }
+
+    .vote-result strong {
+        font-size: 14px;
         font-size: 12px;
     }
 

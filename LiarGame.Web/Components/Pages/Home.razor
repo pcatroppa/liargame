@@ -90,6 +90,10 @@
                                 {
                                     <span class="first-player-tag">FIRST</span>
                                 }
+                                @if (IsEliminated(player))
+                                {
+                                    <span class="eliminated-tag">OUT</span>
+                                }
                             </div>
                         }
                     </div>
@@ -124,6 +128,20 @@
                             <span class="secret-icon">◌</span>
                             <strong>Round in progress</strong>
                             <span>Join after this round ends.</span>
+                        </div>
+                    }
+                    else if (_playerStatus?.IsEliminated == true)
+                    {
+                        <div class="secret-card waiting-card spectator-card">
+                            <strong>You were voted out</strong>
+                            <span>You can spectate until the next round.</span>
+                        </div>
+                    }
+                    else if (_snapshot.VoteInProgress)
+                    {
+                        <div class="secret-card waiting-card">
+                            <strong>Voting is open</strong>
+                            <span>Your secret stays hidden while everyone votes.</span>
                         </div>
                     }
                     else if (_assignment is null)
@@ -171,21 +189,110 @@
                     {
                         <button class="button button-secondary full-button" @onclick="EndRoundAsync" disabled="@_busy">End round <span aria-hidden="true">→</span></button>
                     }
-                    else if (_session is not null && _assignment is null)
+                    else if (_session is not null && _assignment is null && !_snapshot.VoteInProgress && _playerStatus?.IsEliminated != true)
                     {
                         <p class="small-note">Pass the device around. Only reveal when it’s your turn.</p>
+                    }
+
+                    @if (_session is not null)
+                    {
+                        <section class="voting-panel">
+                            @if (_snapshot.VoteInProgress)
+                            {
+                                <div class="vote-panel-heading">
+                                    <div>
+                                        <p class="eyebrow">VOTING</p>
+                                        <h3>Who is the liar?</h3>
+                                    </div>
+                                    <span class="vote-count">@_snapshot.VotesCastCount / @EligiblePlayerCount</span>
+                                </div>
+                                @if (_playerStatus?.IsEliminated == true)
+                                {
+                                    <p class="vote-feedback">You are spectating. Watch the remaining votes.</p>
+                                }
+                                else if (_playerStatus?.HasVoted == true)
+                                {
+                                    <p class="vote-feedback">Your vote is locked in. Waiting for the others.</p>
+                                }
+                                else
+                                {
+                                    <p class="vote-feedback">Choose one player. Your vote is final.</p>
+                                    <div class="vote-options">
+                                        @foreach (var candidate in EligiblePlayers)
+                                        {
+                                            <button class="vote-choice" @onclick="() => CastVoteAsync(candidate)" disabled="@_busy">
+                                                <span>@candidate</span>
+                                                @if (string.Equals(candidate, _session.Name, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <span class="vote-you-tag">YOU</span>
+                                                }
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                @if (_snapshot.LastVoteResult is not null)
+                                {
+                                    @if (_snapshot.LastVoteResult.Outcome == "tie")
+                                    {
+                                        <div class="vote-result tie-result">
+                                            <strong>The vote was tied.</strong>
+                                            <span>@string.Join(", ", _snapshot.LastVoteResult.TiedPlayerNames) tied for the most votes. No one was expelled.</span>
+                                        </div>
+                                    }
+                                    else if (_snapshot.LastVoteResult.Outcome == "innocent-expelled")
+                                    {
+                                        <div class="vote-result">
+                                            <strong>@_snapshot.LastVoteResult.PlayerName was expelled from this round.</strong>
+                                            <span>They can spectate. The remaining players can keep playing.</span>
+                                        </div>
+                                    }
+                                }
+                                @if (_playerStatus?.IsEliminated == true)
+                                {
+                                    <p class="vote-feedback">The remaining players can call another vote.</p>
+                                }
+                                else
+                                {
+                                    <div class="vote-request-row">
+                                        <div>
+                                            <p class="eyebrow">READY TO VOTE?</p>
+                                            <p class="vote-request-count">@_snapshot.VoteRequestCount of @_snapshot.VoteRequestThreshold players requested a vote</p>
+                                        </div>
+                                        <button class="button button-secondary vote-request-button"
+                                                @onclick="RequestVoteAsync"
+                                                disabled="@(_busy || _playerStatus?.HasRequestedVote == true || EligiblePlayerCount < 2)">
+                                            @(_playerStatus?.HasRequestedVote == true ? "Requested" : "Start vote")
+                                        </button>
+                                    </div>
+                                }
+                            }
+                        </section>
                     }
                 }
                 else
                 {
-                    <div class="secret-card waiting-card">
-                        <span class="secret-icon">✦</span>
-                        <strong>No round yet</strong>
-                        <span>Get everyone in, then deal the secrets.</span>
-                    </div>
+                    @if (_snapshot?.LastVoteResult is { Outcome: "liar-caught" } result)
+                    {
+                        <div class="secret-card game-over-card">
+                            <strong>The liar was caught!</strong>
+                            <span>@result.LiarName was the liar. The players win.</span>
+                            <div class="game-over-word">The word was <strong>@result.Word</strong>.</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="secret-card waiting-card">
+                            <span class="secret-icon">✦</span>
+                            <strong>No round yet</strong>
+                            <span>Get everyone in, then deal the secrets.</span>
+                        </div>
+                    }
                     <button class="button button-primary full-button" @onclick="StartRoundAsync"
                             disabled="@(_session is null || (_snapshot?.Players.Count ?? 0) < 2 || _busy)">
-                        @(_busy ? "Setting up..." : "Start a round")
+                        @(_busy ? "Setting up..." : _snapshot?.LastVoteResult?.Outcome == "liar-caught" ? "Start a new round" : "Start a round")
                         <span aria-hidden="true">→</span>
                     </button>
                     @if ((_snapshot?.Players.Count ?? 0) < 2)
@@ -214,6 +321,7 @@
     private StoredSession? _session;
     private GameSnapshot? _snapshot;
     private PlayerAssignment? _assignment;
+    private PlayerGameStatus? _playerStatus;
     private string _playerName = string.Empty;
     private string _deviceId = string.Empty;
     private string? _error;
@@ -224,6 +332,12 @@
         _session is not null &&
         _snapshot?.RoundInProgress == true &&
         string.Equals(_session.Name, _snapshot.CaptainName, StringComparison.OrdinalIgnoreCase);
+
+    private int EligiblePlayerCount =>
+        _snapshot is null ? 0 : _snapshot.Players.Count - _snapshot.EliminatedPlayers.Count;
+
+    private IReadOnlyList<string> EligiblePlayers =>
+        _snapshot is null ? [] : _snapshot.Players.Where(player => !IsEliminated(player)).ToArray();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -257,6 +371,7 @@
             }
 
             _snapshot = await GameApi.GetGameAsync(_stopPolling.Token);
+            await RefreshPlayerStatusAsync();
         }
         catch (HttpRequestException)
         {
@@ -343,6 +458,7 @@
         {
             _snapshot = await GameApi.StartRoundAsync(_session.Token, _stopPolling.Token);
             _assignment = null;
+            await RefreshPlayerStatusAsync();
         }
         catch (HttpRequestException exception)
         {
@@ -367,6 +483,7 @@
         {
             _snapshot = await GameApi.EndRoundAsync(_session.Token, _stopPolling.Token);
             _assignment = null;
+            await RefreshPlayerStatusAsync();
         }
         catch (HttpRequestException exception)
         {
@@ -401,12 +518,73 @@
         }
     }
 
+    private async Task RequestVoteAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await GameApi.RequestVoteAsync(_session.Token, _stopPolling.Token);
+            await RefreshGameAsync();
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CastVoteAsync(string playerName)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await GameApi.CastVoteAsync(_session.Token, playerName, _stopPolling.Token);
+            await RefreshGameAsync();
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
     private void HideAssignment() => _assignment = null;
 
     private async Task RefreshGameAsync()
     {
         var updated = await GameApi.GetGameAsync(_stopPolling.Token);
         ApplySnapshot(updated);
+        await RefreshPlayerStatusAsync();
+    }
+
+    private async Task RefreshPlayerStatusAsync()
+    {
+        _playerStatus = _session is null
+            ? null
+            : await GameApi.GetPlayerStatusAsync(_session.Token, _stopPolling.Token);
+
+        if (_playerStatus?.IsEliminated == true || _snapshot?.VoteInProgress == true)
+        {
+            _assignment = null;
+        }
     }
 
     private async Task PollGameAsync()
@@ -428,9 +606,13 @@
                     }
 
                     var updated = await GameApi.GetGameAsync(_stopPolling.Token);
+                    var playerStatus = session is null
+                        ? null
+                        : await GameApi.GetPlayerStatusAsync(session.Token, _stopPolling.Token);
                     await InvokeAsync(() =>
                     {
                         ApplySnapshot(updated);
+                        ApplyPlayerStatus(playerStatus);
                         StateHasChanged();
                     });
                 }
@@ -493,6 +675,7 @@
         await JavaScript.InvokeVoidAsync("liarGame.clearSession");
         _session = null;
         _assignment = null;
+        _playerStatus = null;
     }
 
     private static bool IsExpiredSession(HttpRequestException exception) =>
@@ -500,13 +683,28 @@
 
     private void ApplySnapshot(GameSnapshot? updated)
     {
-        if (_snapshot?.RoundNumber != updated?.RoundNumber || updated?.RoundInProgress != true)
+        if (_snapshot?.RoundNumber != updated?.RoundNumber ||
+            updated?.RoundInProgress != true ||
+            updated.VoteInProgress)
         {
             _assignment = null;
         }
 
         _snapshot = updated;
     }
+
+    private void ApplyPlayerStatus(PlayerGameStatus? status)
+    {
+        _playerStatus = status;
+        if (status?.IsEliminated == true)
+        {
+            _assignment = null;
+        }
+    }
+
+    private bool IsEliminated(string playerName) =>
+        _snapshot?.EliminatedPlayers.Any(name =>
+            string.Equals(name, playerName, StringComparison.OrdinalIgnoreCase)) == true;
 
     private static string Initial(string name) => name.Length == 0 ? "?" : name[..1].ToUpperInvariant();
 

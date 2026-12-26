@@ -35,6 +35,9 @@ public sealed class GameService
     private readonly object _gate = new();
     private readonly List<Player> _players = [];
     private readonly List<WordHint> _words = [.. StarterWords];
+    private readonly HashSet<string> _eliminatedTokens = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _voteRequests = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _votes = new(StringComparer.Ordinal);
     private int _roundNumber;
     private string? _captainToken;
     private string? _captainName;
@@ -43,7 +46,9 @@ public sealed class GameService
     private string? _word;
     private string? _liarToken;
     private string? _liarHint;
+    private VoteResult? _lastVoteResult;
     private bool _roundInProgress;
+    private bool _voteInProgress;
 
     public JoinResult Join(string name, string deviceId)
     {
@@ -183,6 +188,11 @@ public sealed class GameService
             var firstPlayer = _players[Random.Shared.Next(_players.Count)];
             _firstPlayerToken = firstPlayer.Token;
             _firstPlayerName = firstPlayer.Name;
+            _eliminatedTokens.Clear();
+            _voteRequests.Clear();
+            _votes.Clear();
+            _lastVoteResult = null;
+            _voteInProgress = false;
             _roundNumber++;
             _roundInProgress = true;
             return CreateSnapshot();
@@ -221,6 +231,16 @@ public sealed class GameService
                 throw new GameRuleException("There is no round in progress.");
             }
 
+            if (_voteInProgress)
+            {
+                throw new GameRuleException("Secrets are hidden while voting.");
+            }
+
+            if (_eliminatedTokens.Contains(token))
+            {
+                throw new GameRuleException("You were expelled from this round.");
+            }
+
             var isLiar = string.Equals(token, _liarToken, StringComparison.Ordinal);
             var isFirstPlayer = string.Equals(token, _firstPlayerToken, StringComparison.Ordinal);
             return new PlayerAssignment(
@@ -234,9 +254,147 @@ public sealed class GameService
         }
     }
 
+    public GameSnapshot RequestVote(string token)
+    {
+        lock (_gate)
+        {
+            RemoveInactivePlayers();
+            FindPlayer(token);
+            EnsureEligibleVoter(token);
+
+            if (!_roundInProgress)
+            {
+                throw new GameRuleException("There is no round in progress.");
+            }
+
+            if (_voteInProgress)
+            {
+                throw new GameRuleException("Voting is already in progress.");
+            }
+
+            var eligiblePlayers = GetEligiblePlayers();
+            if (eligiblePlayers.Length < 2)
+            {
+                throw new GameRuleException("At least two active players are needed to vote.");
+            }
+
+            _voteRequests.Add(token);
+            var majority = eligiblePlayers.Length / 2 + 1;
+            if (_voteRequests.Count >= majority)
+            {
+                _voteInProgress = true;
+                _voteRequests.Clear();
+                _votes.Clear();
+                _lastVoteResult = null;
+            }
+
+            return CreateSnapshot();
+        }
+    }
+
+    public GameSnapshot CastVote(string token, string targetName)
+    {
+        lock (_gate)
+        {
+            RemoveInactivePlayers();
+            var voter = FindPlayer(token);
+            EnsureEligibleVoter(token);
+
+            if (!_roundInProgress)
+            {
+                throw new GameRuleException("There is no round in progress.");
+            }
+
+            if (!_voteInProgress)
+            {
+                throw new GameRuleException("Voting has not started.");
+            }
+
+            if (_votes.ContainsKey(token))
+            {
+                throw new GameRuleException("You have already voted.");
+            }
+
+            var cleanTargetName = targetName.Trim();
+            var target = _players.FirstOrDefault(player =>
+                string.Equals(player.Name, cleanTargetName, StringComparison.OrdinalIgnoreCase));
+            if (target is null || _eliminatedTokens.Contains(target.Token))
+            {
+                throw new GameRuleException("Choose a player who is still in this round.");
+            }
+
+            _votes.Add(voter.Token, target.Token);
+            var eligiblePlayers = GetEligiblePlayers();
+            if (_votes.Count < eligiblePlayers.Length)
+            {
+                return CreateSnapshot();
+            }
+
+            var voteCounts = _votes.Values
+                .GroupBy(targetToken => targetToken, StringComparer.Ordinal)
+                .Select(group => new { TargetToken = group.Key, Count = group.Count() })
+                .ToArray();
+            var highestVoteCount = voteCounts.Max(result => result.Count);
+            var leadingTokens = voteCounts
+                .Where(result => result.Count == highestVoteCount)
+                .Select(result => result.TargetToken)
+                .ToArray();
+
+            _voteInProgress = false;
+            _voteRequests.Clear();
+            _votes.Clear();
+
+            if (leadingTokens.Length > 1)
+            {
+                var tiedPlayerNames = leadingTokens
+                    .Select(targetToken => FindPlayer(targetToken).Name)
+                    .ToArray();
+                _lastVoteResult = new VoteResult("tie", null, tiedPlayerNames, null, null);
+                return CreateSnapshot();
+            }
+
+            var selectedPlayer = FindPlayer(leadingTokens[0]);
+            if (string.Equals(selectedPlayer.Token, _liarToken, StringComparison.Ordinal))
+            {
+                var result = new VoteResult("liar-caught", selectedPlayer.Name, [], _word, selectedPlayer.Name);
+                EndCurrentRound();
+                _lastVoteResult = result;
+                return CreateSnapshot();
+            }
+
+            _eliminatedTokens.Add(selectedPlayer.Token);
+            _lastVoteResult = new VoteResult("innocent-expelled", selectedPlayer.Name, [], null, null);
+            return CreateSnapshot();
+        }
+    }
+
+    public PlayerGameStatus GetPlayerStatus(string token)
+    {
+        lock (_gate)
+        {
+            RemoveInactivePlayers();
+            FindPlayer(token);
+            return new PlayerGameStatus(
+                _roundInProgress && _voteRequests.Contains(token),
+                _roundInProgress && _votes.ContainsKey(token),
+                _roundInProgress && _eliminatedTokens.Contains(token));
+        }
+    }
+
     private Player FindPlayer(string token) =>
         _players.FirstOrDefault(player => string.Equals(player.Token, token, StringComparison.Ordinal))
         ?? throw new GameRuleException("Player session not found. Join the game again.");
+
+    private void EnsureEligibleVoter(string token)
+    {
+        if (_eliminatedTokens.Contains(token))
+        {
+            throw new GameRuleException("You were expelled from this round.");
+        }
+    }
+
+    private Player[] GetEligiblePlayers() =>
+        _players.Where(player => !_eliminatedTokens.Contains(player.Token)).ToArray();
 
     private void RemoveInactivePlayers()
     {
@@ -271,16 +429,34 @@ public sealed class GameService
         _captainName = null;
         _firstPlayerToken = null;
         _firstPlayerName = null;
+        _eliminatedTokens.Clear();
+        _voteRequests.Clear();
+        _votes.Clear();
+        _voteInProgress = false;
+        _lastVoteResult = null;
     }
 
-    private GameSnapshot CreateSnapshot() =>
-        new(
+    private GameSnapshot CreateSnapshot()
+    {
+        var eligiblePlayerCount = _roundInProgress ? GetEligiblePlayers().Length : 0;
+        var voteRequestThreshold = eligiblePlayerCount == 0 ? 0 : eligiblePlayerCount / 2 + 1;
+        return new GameSnapshot(
             _roundNumber,
             _roundInProgress,
             _captainName,
             _firstPlayerName,
             _players.Select(player => player.Name).ToArray(),
-            _words.Count);
+            _words.Count,
+            _voteInProgress,
+            _voteRequests.Count,
+            voteRequestThreshold,
+            _votes.Count,
+            _players
+                .Where(player => _eliminatedTokens.Contains(player.Token))
+                .Select(player => player.Name)
+                .ToArray(),
+            _lastVoteResult);
+    }
 
     private sealed record Player(string Token, string Name, string DeviceId, DateTimeOffset LastSeenAt);
 }
@@ -297,7 +473,25 @@ public sealed record GameSnapshot(
     string? CaptainName,
     string? FirstPlayerName,
     IReadOnlyList<string> Players,
-    int WordCount);
+    int WordCount,
+    bool VoteInProgress,
+    int VoteRequestCount,
+    int VoteRequestThreshold,
+    int VotesCastCount,
+    IReadOnlyList<string> EliminatedPlayers,
+    VoteResult? LastVoteResult);
+
+public sealed record VoteResult(
+    string Outcome,
+    string? PlayerName,
+    IReadOnlyList<string> TiedPlayerNames,
+    string? Word,
+    string? LiarName);
+
+public sealed record PlayerGameStatus(
+    bool HasRequestedVote,
+    bool HasVoted,
+    bool IsEliminated);
 
 public sealed record PlayerAssignment(
     string PlayerName,
