@@ -14,7 +14,34 @@ public sealed class GameController(GameService game) : ControllerBase
     {
         try
         {
-            return Ok(game.Join(request.Name ?? string.Empty));
+            return Ok(game.Join(request.Name ?? string.Empty, request.DeviceId ?? string.Empty));
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
+
+    [HttpPost("players/heartbeat")]
+    public IActionResult Heartbeat([FromBody] PlayerSession request)
+    {
+        try
+        {
+            game.Heartbeat(request.Token);
+            return NoContent();
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
+
+    [HttpPost("players/leave")]
+    public ActionResult<GameSnapshot> Leave([FromBody] PlayerSession request)
+    {
+        try
+        {
+            return Ok(game.Leave(request.Token));
         }
         catch (GameRuleException exception)
         {
@@ -62,6 +89,6 @@ public sealed class GameController(GameService game) : ControllerBase
     }
 }
 
-public sealed record JoinRequest(string? Name);
+public sealed record JoinRequest(string? Name, string? DeviceId);
 
 public sealed record PlayerSession(string Token);

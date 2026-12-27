@@ -45,8 +45,8 @@
                     <form class="join-form" @onsubmit="JoinGameAsync" @onsubmit:preventDefault>
                         <label for="player-name">YOUR NAME</label>
                         <div class="input-row">
-                            <input id="player-name" @bind="_playerName" maxlength="24" placeholder="e.g. Alex" autocomplete="nickname" disabled="@_busy" />
-                            <button class="button button-primary" type="submit" disabled="@_busy || string.IsNullOrWhiteSpace(_playerName)">
+                            <input id="player-name" @bind="_playerName" @bind:event="oninput" maxlength="24" placeholder="e.g. Alex" autocomplete="nickname" disabled="@_busy" />
+                            <button class="button button-primary" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_playerName))">
                                 @(_busy ? "Joining..." : "Join game")
                                 <span aria-hidden="true">→</span>
                             </button>
@@ -61,6 +61,7 @@
                             <strong>@_session.Name</strong>
                             <span>You’re in. Keep your screen to yourself.</span>
                         </div>
+                        <button class="leave-button" @onclick="LeaveGameAsync" disabled="@_busy">Leave game</button>
                         <span class="checkmark" aria-label="Joined">✓</span>
                     </div>
                 }
@@ -84,6 +85,10 @@
                                 @if (_snapshot.RoundInProgress && string.Equals(player, _snapshot.CaptainName, StringComparison.OrdinalIgnoreCase))
                                 {
                                     <span class="captain-tag">CAPTAIN</span>
+                                }
+                                @if (_snapshot.RoundInProgress && string.Equals(player, _snapshot.FirstPlayerName, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <span class="first-player-tag">FIRST</span>
                                 }
                             </div>
                         }
@@ -110,7 +115,7 @@
                         <span class="status-dot"></span>
                         <span>Round is live</span>
                         <span class="status-divider">·</span>
-                        <span>@_snapshot.CaptainName is captain</span>
+                        <span>@_snapshot.FirstPlayerName goes first</span>
                     </div>
 
                     @if (_session is null)
@@ -140,12 +145,23 @@
                             @if (_assignment.IsLiar)
                             {
                                 <strong class="secret-word">You’re the liar.</strong>
-                                <span class="secret-hint">Blend in. You don’t know the word.</span>
+                                @if (_assignment.IsFirstPlayer && _assignment.Hint is not null)
+                                {
+                                    <span class="secret-hint">You are first. Use this hint to make a believable clue.</span>
+                                    <div class="hint-card">
+                                        <span>YOUR HINT</span>
+                                        <strong>@_assignment.Hint</strong>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="secret-hint">Listen for the first clue and blend in.</span>
+                                }
                             }
                             else
                             {
                                 <strong class="secret-word">@_assignment.Word</strong>
-                                <span class="secret-hint">Keep it secret. Give a subtle clue.</span>
+                                <span class="secret-hint">@(_assignment.IsFirstPlayer ? "You are first. Give the first clue." : "Keep it secret. Give a subtle clue.")</span>
                             }
                             <button class="hide-secret" @onclick="HideAssignment">Hide my secret</button>
                         </div>
@@ -192,12 +208,16 @@
 </div>
 
 @code {
+    private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(30);
+
     private readonly CancellationTokenSource _stopPolling = new();
     private StoredSession? _session;
     private GameSnapshot? _snapshot;
     private PlayerAssignment? _assignment;
     private string _playerName = string.Empty;
+    private string _deviceId = string.Empty;
     private string? _error;
+    private DateTimeOffset _lastHeartbeatSentAt = DateTimeOffset.MinValue;
     private bool _busy;
 
     private bool IsCaptain =>
@@ -214,7 +234,28 @@
 
         try
         {
+            _deviceId = await JavaScript.InvokeAsync<string>("liarGame.getDeviceId");
             _session = await JavaScript.InvokeAsync<StoredSession?>("liarGame.getSession");
+            var savedName = _session?.Name ?? await JavaScript.InvokeAsync<string?>("liarGame.getSavedName");
+
+            if (_session is not null)
+            {
+                try
+                {
+                    await GameApi.HeartbeatAsync(_session.Token, _stopPolling.Token);
+                    _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
+                    await JavaScript.InvokeVoidAsync("liarGame.saveSession", _session.Token, _session.Name);
+                }
+                catch (HttpRequestException exception) when (IsExpiredSession(exception))
+                {
+                    await RestorePlayerAsync(savedName!);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(savedName))
+            {
+                await RestorePlayerAsync(savedName);
+            }
+
             _snapshot = await GameApi.GetGameAsync(_stopPolling.Token);
         }
         catch (HttpRequestException)
@@ -232,17 +273,56 @@
         _error = null;
         try
         {
-            var result = await GameApi.JoinAsync(_playerName.Trim(), _stopPolling.Token);
+            if (string.IsNullOrWhiteSpace(_deviceId))
+            {
+                _deviceId = await JavaScript.InvokeAsync<string>("liarGame.getDeviceId");
+            }
+
+            var result = await GameApi.JoinAsync(_playerName.Trim(), _deviceId, _stopPolling.Token);
             if (result is not null)
             {
-                _session = new StoredSession(result.Token, result.Name);
-                await JavaScript.InvokeVoidAsync("liarGame.saveSession", result.Token, result.Name);
+                await SavePlayerSessionAsync(result);
                 await RefreshGameAsync();
             }
         }
         catch (HttpRequestException exception)
         {
             _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task LeaveGameAsync()
+    {
+        if (_session is null ||
+            !await JavaScript.InvokeAsync<bool>("liarGame.confirmLeave", _snapshot?.RoundInProgress == true))
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            var updated = await GameApi.LeaveAsync(_session.Token, _stopPolling.Token);
+            await ClearPlayerSessionAsync();
+            _playerName = string.Empty;
+            ApplySnapshot(updated);
+        }
+        catch (HttpRequestException exception)
+        {
+            if (IsExpiredSession(exception))
+            {
+                await ClearPlayerSessionAsync();
+                _error = "Your player session expired. Join the game again.";
+            }
+            else
+            {
+                _error = exception.Message;
+            }
         }
         finally
         {
@@ -338,6 +418,15 @@
             {
                 try
                 {
+                    var session = _session;
+                    if (!_busy &&
+                        session is not null &&
+                        DateTimeOffset.UtcNow - _lastHeartbeatSentAt >= HeartbeatInterval)
+                    {
+                        await GameApi.HeartbeatAsync(session.Token, _stopPolling.Token);
+                        _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
+                    }
+
                     var updated = await GameApi.GetGameAsync(_stopPolling.Token);
                     await InvokeAsync(() =>
                     {
@@ -345,11 +434,23 @@
                         StateHasChanged();
                     });
                 }
-                catch (HttpRequestException)
+                catch (HttpRequestException exception)
                 {
-                    await InvokeAsync(() =>
+                    await InvokeAsync(async () =>
                     {
-                        _error = "Connection to the game service was lost.";
+                        if (IsExpiredSession(exception))
+                        {
+                            var playerName = _session?.Name;
+                            if (!string.IsNullOrWhiteSpace(playerName))
+                            {
+                                await RestorePlayerAsync(playerName);
+                            }
+                        }
+                        else
+                        {
+                            _error = "Connection to the game service was lost.";
+                        }
+
                         StateHasChanged();
                     });
                 }
@@ -359,6 +460,43 @@
         {
         }
     }
+
+    private async Task RestorePlayerAsync(string name)
+    {
+        try
+        {
+            var result = await GameApi.JoinAsync(name, _deviceId, _stopPolling.Token);
+            if (result is not null)
+            {
+                await SavePlayerSessionAsync(result);
+                _error = null;
+            }
+        }
+        catch (HttpRequestException exception)
+        {
+            await JavaScript.InvokeVoidAsync("liarGame.clearSessionToken");
+            _session = null;
+            _playerName = name;
+            _error = exception.Message;
+        }
+    }
+
+    private async Task SavePlayerSessionAsync(JoinResult result)
+    {
+        _session = new StoredSession(result.Token, result.Name);
+        _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
+        await JavaScript.InvokeVoidAsync("liarGame.saveSession", result.Token, result.Name);
+    }
+
+    private async Task ClearPlayerSessionAsync()
+    {
+        await JavaScript.InvokeVoidAsync("liarGame.clearSession");
+        _session = null;
+        _assignment = null;
+    }
+
+    private static bool IsExpiredSession(HttpRequestException exception) =>
+        exception.Message.Contains("Player session not found.", StringComparison.OrdinalIgnoreCase);
 
     private void ApplySnapshot(GameSnapshot? updated)
     {

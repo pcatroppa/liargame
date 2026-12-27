@@ -18,12 +18,17 @@ dotnet run --project LiarGame.Web
 
 Open the web URL printed by the frontend. The API Swagger UI is at <http://localhost:5090/swagger>. The frontend expects the API at `http://localhost:5090/`; change `ApiBaseUrl` in `LiarGame.Web/appsettings.json` if needed.
 
-Use `POST /api/words` in Swagger to add a word:
+Use `POST /api/words` in Swagger to add a word and the hint shown to the liar if they go first:
 
 ```json
 {
-  "word": "Pineapple"
+  "word": "Pineapple",
+  "hint": "Tropical"
 }
 ```
 
 The player roster, rounds, and word list are held in memory and reset when the API restarts.
+
+Players can use **Leave game** to remove themselves immediately. Players who stop sending heartbeats are removed after 15 minutes; if someone leaves or times out during a round, that round ends so remaining assignments stay valid.
+
+The app saves a random device ID and player name in browser storage, so a new tab or browser session in the same browser profile reconnects to the existing player instead of adding another seat. Different browsers or browser profiles on the same physical device have separate IDs.
