@@ -197,6 +197,10 @@
                     @if (_session is not null)
                     {
                         <section class="voting-panel">
+                            @if (_snapshot.WordVersion > 0)
+                            {
+                                <p class="vote-feedback">The word was skipped. Reveal your new word; the liar stayed the same.</p>
+                            }
                             @if (_snapshot.VoteInProgress)
                             {
                                 <div class="vote-panel-heading">
@@ -252,6 +256,20 @@
                             }
                             else
                             {
+                                @if (_snapshot.CanVoteToSkipWord && _playerStatus?.IsEliminated != true)
+                                {
+                                    <div class="vote-request-row">
+                                        <div>
+                                            <p class="eyebrow">WORD NOT WORKING?</p>
+                                            <p class="vote-request-count">@_snapshot.WordSkipRequestCount of @_snapshot.WordSkipRequestThreshold players voted to skip. The liar stays the same.</p>
+                                        </div>
+                                        <button class="button button-secondary vote-request-button"
+                                                @onclick="RequestWordSkipAsync"
+                                                disabled="@(_busy || _playerStatus?.HasRequestedWordSkip == true || EligiblePlayerCount < 2)">
+                                            @(_playerStatus?.HasRequestedWordSkip == true ? "Skip requested" : "Vote to skip")
+                                        </button>
+                                    </div>
+                                }
                                 @if (_snapshot.LastVoteResult is not null)
                                 {
                                     @if (_snapshot.LastVoteResult.Outcome == "tie")
@@ -588,6 +606,30 @@
         }
     }
 
+    private async Task RequestWordSkipAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await GameApi.RequestWordSkipAsync(_session.Token, _stopPolling.Token);
+            await RefreshGameAsync();
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
     private async Task CastVoteAsync(string playerName)
     {
         if (_session is null)
@@ -753,9 +795,14 @@
 
     private void ApplySnapshot(GameSnapshot? updated)
     {
+        var wordChanged = _snapshot is not null &&
+            updated is not null &&
+            _snapshot.RoundNumber == updated.RoundNumber &&
+            _snapshot.WordVersion != updated.WordVersion;
         if (_snapshot?.RoundNumber != updated?.RoundNumber ||
             updated?.RoundInProgress != true ||
-            updated.VoteInProgress)
+            updated.VoteInProgress ||
+            wordChanged)
         {
             _assignment = null;
         }

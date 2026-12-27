@@ -1010,6 +1010,7 @@ new("Surfing", "Sports", "activity"),
     private readonly HashSet<string> _usedWordNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _eliminatedTokens = new(StringComparer.Ordinal);
     private readonly HashSet<string> _voteRequests = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _wordSkipRequests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _votes = new(StringComparer.Ordinal);
     private int _roundNumber;
     private string? _captainToken;
@@ -1022,8 +1023,10 @@ new("Surfing", "Sports", "activity"),
     private string? _liarToken;
     private string? _liarHint;
     private VoteResult? _lastVoteResult;
+    private int _wordVersion;
     private bool _roundInProgress;
     private bool _voteInProgress;
+    private bool _playerVotingStarted;
 
     public JoinResult Join(string name, string deviceId)
     {
@@ -1148,6 +1151,29 @@ new("Surfing", "Sports", "activity"),
         }
     }
 
+    private GameWord DrawNextWord()
+    {
+        var availableWords = _words
+            .Where(entry => !_usedWordNames.Contains(entry.Word))
+            .ToArray();
+        if (availableWords.Length == 0)
+        {
+            _usedWordNames.Clear();
+            availableWords = _words
+                .Where(entry => !string.Equals(entry.Word, _previousWord, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (availableWords.Length == 0)
+            {
+                availableWords = _words.ToArray();
+            }
+        }
+
+        var selectedWord = availableWords[Random.Shared.Next(availableWords.Length)];
+        _usedWordNames.Add(selectedWord.Word);
+        _previousWord = selectedWord.Word;
+        return selectedWord;
+    }
+
     public GameSnapshot StartRound(string token)
     {
         lock (_gate)
@@ -1164,24 +1190,7 @@ new("Surfing", "Sports", "activity"),
                 throw new GameRuleException("At least two players must join before starting.");
             }
 
-            var availableWords = _words
-                .Where(entry => !_usedWordNames.Contains(entry.Word))
-                .ToArray();
-            if (availableWords.Length == 0)
-            {
-                _usedWordNames.Clear();
-                availableWords = _words
-                    .Where(entry => !string.Equals(entry.Word, _previousWord, StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-                if (availableWords.Length == 0)
-                {
-                    availableWords = _words.ToArray();
-                }
-            }
-
-            var selectedWord = availableWords[Random.Shared.Next(availableWords.Length)];
-            _usedWordNames.Add(selectedWord.Word);
-            _previousWord = selectedWord.Word;
+            var selectedWord = DrawNextWord();
             _word = selectedWord.Word;
             _liarHint = selectedWord.Hint;
             var possibleLiars = _players
@@ -1196,9 +1205,12 @@ new("Surfing", "Sports", "activity"),
             _firstPlayerName = firstPlayer.Name;
             _eliminatedTokens.Clear();
             _voteRequests.Clear();
+            _wordSkipRequests.Clear();
             _votes.Clear();
             _lastVoteResult = null;
+            _wordVersion = 0;
             _voteInProgress = false;
+            _playerVotingStarted = false;
             _roundNumber++;
             _roundInProgress = true;
             if (GetEligiblePlayers().Length < 3)
@@ -1294,9 +1306,51 @@ new("Surfing", "Sports", "activity"),
             if (_voteRequests.Count >= majority)
             {
                 _voteInProgress = true;
+                _playerVotingStarted = true;
                 _voteRequests.Clear();
+                _wordSkipRequests.Clear();
                 _votes.Clear();
                 _lastVoteResult = null;
+            }
+
+            return CreateSnapshot();
+        }
+    }
+
+    public GameSnapshot RequestWordSkip(string token)
+    {
+        lock (_gate)
+        {
+            RemoveInactivePlayers();
+            FindPlayer(token);
+            EnsureEligibleVoter(token);
+
+            if (!_roundInProgress)
+            {
+                throw new GameRuleException("There is no round in progress.");
+            }
+
+            if (_playerVotingStarted)
+            {
+                throw new GameRuleException("The first player vote has already started.");
+            }
+
+            var eligiblePlayers = GetEligiblePlayers();
+            if (eligiblePlayers.Length < 2)
+            {
+                throw new GameRuleException("At least two active players are needed to vote on skipping the word.");
+            }
+
+            _wordSkipRequests.Add(token);
+            var majority = eligiblePlayers.Length / 2 + 1;
+            if (_wordSkipRequests.Count >= majority)
+            {
+                var selectedWord = DrawNextWord();
+                _word = selectedWord.Word;
+                _liarHint = selectedWord.Hint;
+                _wordVersion++;
+                _wordSkipRequests.Clear();
+                _voteRequests.Clear();
             }
 
             return CreateSnapshot();
@@ -1423,7 +1477,8 @@ new("Surfing", "Sports", "activity"),
             return new PlayerGameStatus(
                 _roundInProgress && _voteRequests.Contains(token),
                 _roundInProgress && _votes.ContainsKey(token),
-                _roundInProgress && _eliminatedTokens.Contains(token));
+                _roundInProgress && _eliminatedTokens.Contains(token),
+                _roundInProgress && _wordSkipRequests.Contains(token));
         }
     }
 
@@ -1487,8 +1542,11 @@ new("Surfing", "Sports", "activity"),
         _firstPlayerName = null;
         _eliminatedTokens.Clear();
         _voteRequests.Clear();
+        _wordSkipRequests.Clear();
         _votes.Clear();
+        _wordVersion = 0;
         _voteInProgress = false;
+        _playerVotingStarted = false;
         _lastVoteResult = null;
     }
 
@@ -1496,6 +1554,7 @@ new("Surfing", "Sports", "activity"),
     {
         var eligiblePlayerCount = _roundInProgress ? GetEligiblePlayers().Length : 0;
         var voteRequestThreshold = eligiblePlayerCount == 0 ? 0 : eligiblePlayerCount / 2 + 1;
+        var wordSkipRequestThreshold = eligiblePlayerCount == 0 ? 0 : eligiblePlayerCount / 2 + 1;
         var voteTallies = _voteInProgress
             ? GetEligiblePlayers()
                 .Select(player => new VoteTally(
@@ -1512,6 +1571,10 @@ new("Surfing", "Sports", "activity"),
             _players.Select(player => player.Name).ToArray(),
             _words.Count,
             _voteInProgress,
+            _roundInProgress && !_playerVotingStarted,
+            _wordSkipRequests.Count,
+            wordSkipRequestThreshold,
+            _wordVersion,
             _voteRequests.Count,
             voteRequestThreshold,
             _votes.Count,
@@ -1542,6 +1605,10 @@ public sealed record GameSnapshot(
     IReadOnlyList<string> Players,
     int WordCount,
     bool VoteInProgress,
+    bool CanVoteToSkipWord,
+    int WordSkipRequestCount,
+    int WordSkipRequestThreshold,
+    int WordVersion,
     int VoteRequestCount,
     int VoteRequestThreshold,
     int VotesCastCount,
@@ -1561,7 +1628,8 @@ public sealed record VoteResult(
 public sealed record PlayerGameStatus(
     bool HasRequestedVote,
     bool HasVoted,
-    bool IsEliminated);
+    bool IsEliminated,
+    bool HasRequestedWordSkip);
 
 public sealed record PlayerAssignment(
     string PlayerName,

@@ -31,6 +31,9 @@ public sealed class GameApiClient(HttpClient http)
     public Task<GameSnapshot?> RequestVoteAsync(string token, CancellationToken cancellationToken = default) =>
         PostAsync<GameSnapshot>("api/game/vote-request", new PlayerSession(token), cancellationToken);
 
+    public Task<GameSnapshot?> RequestWordSkipAsync(string token, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>("api/game/word-skip", new PlayerSession(token), cancellationToken);
+
     public Task<GameSnapshot?> CastVoteAsync(string token, string playerName, CancellationToken cancellationToken = default) =>
         PostAsync<GameSnapshot>("api/game/votes", new VoteCastRequest(token, playerName), cancellationToken);
 
@@ -80,6 +83,10 @@ public sealed record GameSnapshot(
     IReadOnlyList<string> Players,
     int WordCount,
     bool VoteInProgress,
+    bool CanVoteToSkipWord,
+    int WordSkipRequestCount,
+    int WordSkipRequestThreshold,
+    int WordVersion,
     int VoteRequestCount,
     int VoteRequestThreshold,
     int VotesCastCount,
@@ -101,7 +108,8 @@ public sealed record PlayerAssignment(
 public sealed record PlayerGameStatus(
     bool HasRequestedVote,
     bool HasVoted,
-    bool IsEliminated);
+    bool IsEliminated,
+    bool HasRequestedWordSkip);
 
 public sealed record VoteResult(
     string Outcome,

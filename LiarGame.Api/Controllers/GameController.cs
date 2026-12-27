@@ -114,6 +114,19 @@ public sealed class GameController(GameService game) : ControllerBase
         }
     }
 
+    [HttpPost("word-skip")]
+    public ActionResult<GameSnapshot> RequestWordSkip([FromBody] PlayerSession request)
+    {
+        try
+        {
+            return Ok(game.RequestWordSkip(request.Token));
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
+
     [HttpPost("votes")]
     public ActionResult<GameSnapshot> CastVote([FromBody] VoteCastRequest request)
     {
