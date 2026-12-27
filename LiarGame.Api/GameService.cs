@@ -4,43 +4,68 @@ public sealed class GameService
 {
     private static readonly TimeSpan PlayerInactivityTimeout = TimeSpan.FromMinutes(15);
 
-    private static readonly WordHint[] StarterWords =
+    private static readonly GameWord[] StarterWords =
     [
-        new("Airport", "travel"),
-        new("Bicycle", "pedal"),
-        new("Campfire", "smoke"),
-        new("Coconut", "tropical"),
-        new("Dinosaur", "fossil"),
-        new("Elevator", "buttons"),
-        new("Fireworks", "celebration"),
-        new("Guitar", "strings"),
-        new("Hammock", "swing"),
-        new("Ice cream", "summer"),
-        new("Jellyfish", "ocean"),
-        new("Kangaroo", "pouch"),
-        new("Lighthouse", "coast"),
-        new("Mermaid", "water"),
-        new("Notebook", "pages"),
-        new("Octopus", "tentacles"),
-        new("Pancakes", "syrup"),
-        new("Rainbow", "colors"),
-        new("Sunglasses", "sun"),
-        new("Telescope", "stars"),
-        new("Umbrella", "rain"),
-        new("Volcano", "lava"),
-        new("Waterfall", "rocks"),
-        new("Yogurt", "breakfast")
+        new("Airport", "Geography", "travel"),
+        new("Lighthouse", "Geography", "navigation"),
+        new("Volcano", "Geography", "nature"),
+        new("Waterfall", "Geography", "outdoors"),
+        new("Mountain", "Geography", "adventure"),
+        new("River", "Geography", "landscape"),
+        new("Island", "Geography", "vacation"),
+        new("Desert", "Geography", "climate"),
+        new("Coconut", "Food", "tropical"),
+        new("Ice cream", "Food", "summer"),
+        new("Pancakes", "Food", "breakfast"),
+        new("Yogurt", "Food", "snack"),
+        new("Pizza", "Food", "sharing"),
+        new("Sandwich", "Food", "lunch"),
+        new("Pasta", "Food", "comfort"),
+        new("Chocolate", "Food", "sweet"),
+        new("Dinosaur", "Animals", "ancient"),
+        new("Jellyfish", "Animals", "ocean"),
+        new("Kangaroo", "Animals", "wildlife"),
+        new("Octopus", "Animals", "ocean"),
+        new("Elephant", "Animals", "wildlife"),
+        new("Penguin", "Animals", "cold"),
+        new("Turtle", "Animals", "nature"),
+        new("Dolphin", "Animals", "sea"),
+        new("Bicycle", "Things", "outdoors"),
+        new("Campfire", "Things", "camping"),
+        new("Elevator", "Things", "building"),
+        new("Guitar", "Things", "music"),
+        new("Hammock", "Things", "relaxation"),
+        new("Notebook", "Things", "school"),
+        new("Sunglasses", "Things", "summer"),
+        new("Umbrella", "Things", "weather"),
+        new("Telescope", "Astronomy", "discovery"),
+        new("Moon", "Astronomy", "night"),
+        new("Planet", "Astronomy", "space"),
+        new("Star", "Astronomy", "sky"),
+        new("Galaxy", "Astronomy", "universe"),
+        new("Comet", "Astronomy", "night"),
+        new("Eclipse", "Astronomy", "shadow"),
+        new("Meteor", "Astronomy", "sky"),
+        new("Fireworks", "Entertainment", "celebration"),
+        new("Mermaid", "Entertainment", "fantasy"),
+        new("Movie", "Entertainment", "story"),
+        new("Concert", "Entertainment", "music"),
+        new("Board game", "Entertainment", "friends"),
+        new("Circus", "Entertainment", "spectacle"),
+        new("Video game", "Entertainment", "screen"),
+        new("Magic show", "Entertainment", "stage")
     ];
 
     private readonly object _gate = new();
     private readonly List<Player> _players = [];
-    private readonly List<WordHint> _words = [.. StarterWords];
+    private readonly List<GameWord> _words = [.. StarterWords];
     private readonly HashSet<string> _eliminatedTokens = new(StringComparer.Ordinal);
     private readonly HashSet<string> _voteRequests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _votes = new(StringComparer.Ordinal);
     private int _roundNumber;
     private string? _captainToken;
     private string? _captainName;
+    private string? _previousLiarToken;
     private string? _firstPlayerToken;
     private string? _firstPlayerName;
     private string? _word;
@@ -128,20 +153,30 @@ public sealed class GameService
         }
     }
 
-    public IReadOnlyList<string> GetWords()
+    public IReadOnlyList<WordCatalogEntry> GetWords()
     {
         lock (_gate)
         {
-            return _words.Select(entry => entry.Word).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+            return _words
+                .OrderBy(entry => entry.Category, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(entry => entry.Word, StringComparer.OrdinalIgnoreCase)
+                .Select(entry => new WordCatalogEntry(entry.Word, entry.Category))
+                .ToArray();
         }
     }
 
-    public WordHint AddWord(string word, string hint)
+    public GameWord AddWord(string word, string category, string hint)
     {
         var cleanWord = word.Trim();
         if (cleanWord.Length is < 1 or > 40)
         {
             throw new GameRuleException("Word must be between 1 and 40 characters.");
+        }
+
+        var cleanCategory = category.Trim();
+        if (cleanCategory.Length is < 1 or > 30)
+        {
+            throw new GameRuleException("Category must be between 1 and 30 characters.");
         }
 
         var cleanHint = hint.Trim();
@@ -157,7 +192,7 @@ public sealed class GameService
                 throw new GameRuleException("That word is already in the list.");
             }
 
-            var entry = new WordHint(cleanWord, cleanHint);
+            var entry = new GameWord(cleanWord, cleanCategory, cleanHint);
             _words.Add(entry);
             return entry;
         }
@@ -182,7 +217,11 @@ public sealed class GameService
             var selectedWord = _words[Random.Shared.Next(_words.Count)];
             _word = selectedWord.Word;
             _liarHint = selectedWord.Hint;
-            _liarToken = _players[Random.Shared.Next(_players.Count)].Token;
+            var possibleLiars = _players
+                .Where(player => !string.Equals(player.Token, _previousLiarToken, StringComparison.Ordinal))
+                .ToArray();
+            _liarToken = possibleLiars[Random.Shared.Next(possibleLiars.Length)].Token;
+            _previousLiarToken = _liarToken;
             _captainToken = captain.Token;
             _captainName = captain.Name;
             var firstPlayer = _players[Random.Shared.Next(_players.Count)];
@@ -195,6 +234,11 @@ public sealed class GameService
             _voteInProgress = false;
             _roundNumber++;
             _roundInProgress = true;
+            if (GetEligiblePlayers().Length < 3)
+            {
+                CompleteLiarWin(null);
+            }
+
             return CreateSnapshot();
         }
     }
@@ -363,7 +407,15 @@ public sealed class GameService
             }
 
             _eliminatedTokens.Add(selectedPlayer.Token);
-            _lastVoteResult = new VoteResult("innocent-expelled", selectedPlayer.Name, [], null, null);
+            if (GetEligiblePlayers().Length < 3)
+            {
+                CompleteLiarWin(selectedPlayer.Name);
+            }
+            else
+            {
+                _lastVoteResult = new VoteResult("innocent-expelled", selectedPlayer.Name, [], null, null);
+            }
+
             return CreateSnapshot();
         }
     }
@@ -395,6 +447,16 @@ public sealed class GameService
 
     private Player[] GetEligiblePlayers() =>
         _players.Where(player => !_eliminatedTokens.Contains(player.Token)).ToArray();
+
+    private void CompleteLiarWin(string? expelledPlayerName)
+    {
+        var liarToken = _liarToken ?? throw new InvalidOperationException("The round has no assigned liar.");
+        var word = _word ?? throw new InvalidOperationException("The round has no secret word.");
+        var liarName = FindPlayer(liarToken).Name;
+        var result = new VoteResult("liar-wins", expelledPlayerName, [], word, liarName);
+        EndCurrentRound();
+        _lastVoteResult = result;
+    }
 
     private void RemoveInactivePlayers()
     {
@@ -465,7 +527,9 @@ public sealed class GameRuleException(string message) : Exception(message);
 
 public sealed record JoinResult(string Token, string Name);
 
-public sealed record WordHint(string Word, string Hint);
+public sealed record GameWord(string Word, string Category, string Hint);
+
+public sealed record WordCatalogEntry(string Word, string Category);
 
 public sealed record GameSnapshot(
     int RoundNumber,

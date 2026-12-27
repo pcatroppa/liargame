@@ -282,6 +282,22 @@
                             <div class="game-over-word">The word was <strong>@result.Word</strong>.</div>
                         </div>
                     }
+                    else if (_snapshot?.LastVoteResult is { Outcome: "liar-wins" } winnerResult)
+                    {
+                        <div class="secret-card game-over-card liar-won-card">
+                            <strong>The liar wins!</strong>
+                            @if (winnerResult.PlayerName is not null)
+                            {
+                                <span>@winnerResult.PlayerName was expelled, leaving fewer than three active players.</span>
+                            }
+                            else
+                            {
+                                <span>The round started with fewer than three players.</span>
+                            }
+                            <span>@winnerResult.LiarName was the liar.</span>
+                            <div class="game-over-word">The word was <strong>@winnerResult.Word</strong>.</div>
+                        </div>
+                    }
                     else
                     {
                         <div class="secret-card waiting-card">
@@ -292,7 +308,7 @@
                     }
                     <button class="button button-primary full-button" @onclick="StartRoundAsync"
                             disabled="@(_session is null || (_snapshot?.Players.Count ?? 0) < 2 || _busy)">
-                        @(_busy ? "Setting up..." : _snapshot?.LastVoteResult?.Outcome == "liar-caught" ? "Start a new round" : "Start a round")
+                        @(_busy ? "Setting up..." : HasGameEnded ? "Start a new round" : "Start a round")
                         <span aria-hidden="true">→</span>
                     </button>
                     @if ((_snapshot?.Players.Count ?? 0) < 2)
@@ -332,6 +348,9 @@
         _session is not null &&
         _snapshot?.RoundInProgress == true &&
         string.Equals(_session.Name, _snapshot.CaptainName, StringComparison.OrdinalIgnoreCase);
+
+    private bool HasGameEnded =>
+        _snapshot?.LastVoteResult?.Outcome is "liar-caught" or "liar-wins";
 
     private int EligiblePlayerCount =>
         _snapshot is null ? 0 : _snapshot.Players.Count - _snapshot.EliminatedPlayers.Count;
