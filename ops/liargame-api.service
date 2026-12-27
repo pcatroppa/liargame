@@ -1,0 +1,22 @@
+[Unit]
+Description=Liar Game API
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=liargame
+Group=liargame
+WorkingDirectory=/opt/liargame/current/api
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5090
+ExecStart=/opt/liargame/current/api/LiarGame.Api
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
