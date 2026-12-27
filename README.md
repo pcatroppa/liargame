@@ -92,8 +92,8 @@ gcloud iam service-accounts add-iam-policy-binding "$SA_EMAIL" \
   --project="$PROJECT_ID"
 gcloud projects add-iam-policy-binding "$PROJECT_ID" \
   --member="serviceAccount:$SA_EMAIL" --role=roles/compute.viewer
-gcloud compute instances add-iam-policy-binding "$INSTANCE" --zone="$ZONE" \
-  --project="$PROJECT_ID" --member="serviceAccount:$SA_EMAIL" \
+gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+  --member="serviceAccount:$SA_EMAIL" \
   --role=roles/iap.tunnelResourceAccessor
 gcloud compute instances add-iam-policy-binding "$INSTANCE" --zone="$ZONE" \
   --project="$PROJECT_ID" --member="serviceAccount:$SA_EMAIL" \
