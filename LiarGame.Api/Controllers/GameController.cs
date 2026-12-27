@@ -126,6 +126,19 @@ public sealed class GameController(GameService game) : ControllerBase
             return Conflict(new { message = exception.Message });
         }
     }
+
+    [HttpPost("votes/undo")]
+    public ActionResult<GameSnapshot> UndoVote([FromBody] PlayerSession request)
+    {
+        try
+        {
+            return Ok(game.UndoVote(request.Token));
+        }
+        catch (GameRuleException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
 }
 
 public sealed record JoinRequest(string? Name, string? DeviceId);

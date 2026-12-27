@@ -612,6 +612,39 @@ h2 {
     background: #252820;
 }
 
+.vote-received {
+    flex: 0 0 auto;
+    color: #a2ff5b;
+    font: 10px 'DM Mono', monospace;
+    white-space: nowrap;
+}
+
+.vote-meta {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+}
+
+.vote-status {
+    font: 9px 'DM Mono', monospace;
+    white-space: nowrap;
+}
+
+.vote-status.has-voted {
+    color: #a2ff5b;
+}
+
+.vote-status.waiting-vote {
+    color: #9a9c94;
+}
+
+.undo-vote-button {
+    width: 100%;
+    min-height: 44px;
+    margin-top: 8px;
+}
+
 .vote-you-tag {
     flex: 0 0 auto;
     color: #a2ff5b;

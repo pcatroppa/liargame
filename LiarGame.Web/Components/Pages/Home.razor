@@ -212,23 +212,42 @@
                                 }
                                 else if (_playerStatus?.HasVoted == true)
                                 {
-                                    <p class="vote-feedback">Your vote is locked in. Waiting for the others.</p>
+                                    <p class="vote-feedback">Your vote is in. Undo it to choose someone else while voting is open.</p>
                                 }
                                 else
                                 {
-                                    <p class="vote-feedback">Choose one player. Your vote is final.</p>
-                                    <div class="vote-options">
-                                        @foreach (var candidate in EligiblePlayers)
-                                        {
-                                            <button class="vote-choice" @onclick="() => CastVoteAsync(candidate)" disabled="@_busy">
-                                                <span>@candidate</span>
-                                                @if (string.Equals(candidate, _session.Name, StringComparison.OrdinalIgnoreCase))
+                                    <p class="vote-feedback">Choose a player. You can undo your vote while voting is open.</p>
+                                }
+                                <div class="vote-options">
+                                    @foreach (var candidate in EligiblePlayers)
+                                    {
+                                        <button class="vote-choice"
+                                                @onclick="() => CastVoteAsync(candidate)"
+                                                disabled="@(_busy || _playerStatus?.HasVoted == true || _playerStatus?.IsEliminated == true)">
+                                            <span>@candidate</span>
+                                            @if (string.Equals(candidate, _session.Name, StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <span class="vote-you-tag">YOU</span>
+                                            }
+                                            <span class="vote-meta">
+                                                @if (HasCastVote(candidate))
                                                 {
-                                                    <span class="vote-you-tag">YOU</span>
+                                                    <span class="vote-status has-voted">VOTED ✓</span>
                                                 }
-                                            </button>
-                                        }
-                                    </div>
+                                                else
+                                                {
+                                                    <span class="vote-status waiting-vote">NOT VOTED</span>
+                                                }
+                                                <span class="vote-received">@VotesReceived(candidate) @(VotesReceived(candidate) == 1 ? "vote" : "votes")</span>
+                                            </span>
+                                        </button>
+                                    }
+                                </div>
+                                @if (_playerStatus?.HasVoted == true && _playerStatus.IsEliminated != true)
+                                {
+                                    <button class="button button-secondary undo-vote-button" @onclick="UndoVoteAsync" disabled="@_busy">
+                                        Undo my vote
+                                    </button>
                                 }
                             }
                             else
@@ -357,6 +376,14 @@
 
     private IReadOnlyList<string> EligiblePlayers =>
         _snapshot is null ? [] : _snapshot.Players.Where(player => !IsEliminated(player)).ToArray();
+
+    private int VotesReceived(string playerName) =>
+        _snapshot?.VoteTallies.FirstOrDefault(tally =>
+            string.Equals(tally.PlayerName, playerName, StringComparison.OrdinalIgnoreCase))?.VotesReceived ?? 0;
+
+    private bool HasCastVote(string playerName) =>
+        _snapshot?.VoteTallies.FirstOrDefault(tally =>
+            string.Equals(tally.PlayerName, playerName, StringComparison.OrdinalIgnoreCase))?.HasVoted == true;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -573,6 +600,30 @@
         try
         {
             await GameApi.CastVoteAsync(_session.Token, playerName, _stopPolling.Token);
+            await RefreshGameAsync();
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task UndoVoteAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await GameApi.UndoVoteAsync(_session.Token, _stopPolling.Token);
             await RefreshGameAsync();
         }
         catch (HttpRequestException exception)
