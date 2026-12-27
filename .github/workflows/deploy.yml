@@ -1,0 +1,115 @@
+name: Build and deploy
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test solution
+        run: dotnet test Liargame.sln --configuration Release
+      - name: Publish Linux applications
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/publish/api" "$RUNNER_TEMP/publish/web"
+          dotnet publish LiarGame.Api/LiarGame.Api.csproj \
+            --configuration Release --runtime linux-x64 --self-contained true \
+            --output "$RUNNER_TEMP/publish/api"
+          dotnet publish LiarGame.Web/LiarGame.Web.csproj \
+            --configuration Release --runtime linux-x64 --self-contained true \
+            --output "$RUNNER_TEMP/publish/web"
+          tar -czf "$RUNNER_TEMP/liargame-release.tar.gz" \
+            -C "$RUNNER_TEMP/publish" api web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liargame-release
+          path: ${{ runner.temp }}/liargame-release.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      GCE_INSTANCE: ${{ vars.GCE_INSTANCE }}
+      GCE_ZONE: ${{ vars.GCE_ZONE }}
+      SITE_HOSTNAME: ${{ vars.SITE_HOSTNAME }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: liargame-release
+          path: ${{ runner.temp }}/release
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in GCP_PROJECT_ID GCP_WIF_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT GCE_INSTANCE GCE_ZONE SITE_HOSTNAME; do
+            if [[ -z "${!name}" ]]; then
+              echo "Missing production environment variable: $name" >&2
+              exit 1
+            fi
+          done
+          if [[ ! "$SITE_HOSTNAME" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]]; then
+            echo "SITE_HOSTNAME must be a lowercase DNS hostname." >&2
+            exit 1
+          fi
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Bootstrap VM and deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          gcloud compute ssh "$GCE_INSTANCE" \
+            --project="$GCP_PROJECT_ID" --zone="$GCE_ZONE" \
+            --tunnel-through-iap --quiet \
+            --command="mkdir -p /tmp/liargame-ops"
+          for file in ops/*; do
+            gcloud compute scp "$file" \
+              "$GCE_INSTANCE:/tmp/liargame-ops/$(basename "$file")" \
+              --project="$GCP_PROJECT_ID" --zone="$GCE_ZONE" \
+              --tunnel-through-iap --quiet
+          done
+          gcloud compute ssh "$GCE_INSTANCE" \
+            --project="$GCP_PROJECT_ID" --zone="$GCE_ZONE" \
+            --tunnel-through-iap --quiet \
+            --command="sudo bash /tmp/liargame-ops/bootstrap-vm.sh '$SITE_HOSTNAME' /tmp/liargame-ops"
+          archive="/tmp/liargame-${GITHUB_SHA}.tar.gz"
+          release_id="${GITHUB_SHA}-${GITHUB_RUN_ID}"
+          gcloud compute scp "$RUNNER_TEMP/release/liargame-release.tar.gz" \
+            "$GCE_INSTANCE:$archive" \
+            --project="$GCP_PROJECT_ID" --zone="$GCE_ZONE" \
+            --tunnel-through-iap --quiet
+          gcloud compute ssh "$GCE_INSTANCE" \
+            --project="$GCP_PROJECT_ID" --zone="$GCE_ZONE" \
+            --tunnel-through-iap --quiet \
+            --command="sudo /usr/local/sbin/liargame-deploy '$archive' '$release_id'"
