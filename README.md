@@ -1,6 +1,6 @@
 # Liar Game
 
-A small .NET 9 Blazor app and ASP.NET Core API for playing Liar Game (Imposter). Everyone joins the same in-memory game, the captain starts a round, and the API randomly chooses a word and one liar. Players reveal their own assignment one at a time.
+A small .NET 10 Blazor app and ASP.NET Core API for playing Liar Game (Imposter). Everyone joins the same in-memory game, the captain starts a round, and the API randomly chooses a word and one liar. Players reveal their own assignment one at a time.
 
 Before the first player vote, a strict majority of eligible players can skip the word without changing the liar. During a round, a strict majority of eligible players can call a vote. Each eligible player gets one private ballot (self-votes are allowed). A tie expels nobody; an innocent player voted out spectates until the next round, and the remaining players can vote again. If the liar gets the most votes, or fewer than three eligible players remain, the round ends and the liar and word are revealed.
 
