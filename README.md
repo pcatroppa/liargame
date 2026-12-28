@@ -1,6 +1,6 @@
 # Liar Game
 
-A small .NET 10 Blazor app and ASP.NET Core API for playing Liar Game (Imposter). Players create a room or join one with its six-character room code. Each room has an independent in-memory game; the captain starts a round, and the API randomly chooses a word and one liar. Players reveal their own assignment one at a time.
+A small .NET 10 Blazor app and ASP.NET Core API for playing Liar Game (Imposter). Players enter a name and an alphanumeric room code. The first player using a code creates the room; anyone using the same code joins that game. Room codes are case-insensitive. Each room has an independent in-memory game; the captain starts a round, and the API randomly chooses a word and one liar. Players reveal their own assignment one at a time.
 
 Before the first player vote, a strict majority of eligible players can skip the word without changing the liar. During a round, a strict majority of eligible players can call a vote. Each eligible player gets one private ballot (self-votes are allowed). A tie expels nobody; an innocent player voted out spectates until the next round, and the remaining players can vote again. If the liar gets the most votes, or fewer than three eligible players remain, the round ends and the liar and word are revealed.
 
@@ -34,7 +34,7 @@ Room rosters and game state are isolated and held in memory; rooms expire after 
 
 Players can use **Leave game** to remove themselves immediately. Players who stop sending heartbeats are removed after 15 minutes; if someone leaves or times out during a round, that round ends so remaining assignments stay valid.
 
-The app saves a random device ID, player name, and room code in browser storage, so a new tab or browser session in the same browser profile reconnects to the player in the same room instead of adding another seat. Different browsers or browser profiles on the same physical device have separate IDs. Share the displayed room code with everyone who should play together.
+The app saves a random device ID, player name, and room code in browser storage, so a new tab or browser session in the same browser profile reconnects to the player in the same room instead of adding another seat. Different browsers or browser profiles on the same physical device have separate IDs. Share the room code with everyone who should play together.
 
 ## Deploy to Google Cloud
 

@@ -4,9 +4,6 @@ namespace LiarGame.Web;
 
 public sealed class GameApiClient(HttpClient http)
 {
-    public Task<RoomSession?> CreateRoomAsync(string name, string deviceId, CancellationToken cancellationToken = default) =>
-        PostAsync<RoomSession>("api/rooms", new JoinRequest(name, deviceId), cancellationToken);
-
     public Task<RoomSession?> JoinRoomAsync(
         string roomCode,
         string name,

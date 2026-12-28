@@ -1,43 +1,33 @@
-using System.Security.Cryptography;
-
 namespace LiarGame.Api;
 
 public sealed class GameRoomManager(GameWordCatalog wordCatalog)
 {
-    private const int RoomCodeLength = 6;
-    private const string RoomCodeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private const int MaxRoomCodeLength = 32;
     private static readonly TimeSpan RoomIdleTimeout = TimeSpan.FromHours(24);
 
     private readonly object _gate = new();
     private readonly Dictionary<string, RoomEntry> _rooms = new(StringComparer.Ordinal);
 
-    public RoomSession CreateRoom(string name, string deviceId)
+    public RoomSession JoinOrCreateRoom(string roomCode, string name, string deviceId)
     {
-        var game = new GameService(wordCatalog);
-        var player = game.Join(name, deviceId);
+        var normalizedCode = NormalizeRoomCode(roomCode);
         var now = DateTimeOffset.UtcNow;
 
         lock (_gate)
         {
             RemoveExpiredRooms(now);
-            string roomCode;
-            do
+            if (!_rooms.TryGetValue(normalizedCode, out var room))
             {
-                roomCode = CreateRoomCode();
+                room = new RoomEntry(new GameService(wordCatalog), now);
+                var firstPlayer = room.Game.Join(name, deviceId);
+                _rooms.Add(normalizedCode, room);
+                return new RoomSession(normalizedCode, firstPlayer.Token, firstPlayer.Name);
             }
-            while (_rooms.ContainsKey(roomCode));
 
-            _rooms.Add(roomCode, new RoomEntry(game, now));
-            return new RoomSession(roomCode, player.Token, player.Name);
+            room.LastAccessedAt = now;
+            var player = room.Game.Join(name, deviceId);
+            return new RoomSession(normalizedCode, player.Token, player.Name);
         }
-    }
-
-    public RoomSession JoinRoom(string roomCode, string name, string deviceId)
-    {
-        var normalizedCode = NormalizeRoomCode(roomCode);
-        var game = GetRoom(normalizedCode);
-        var player = game.Join(name, deviceId);
-        return new RoomSession(normalizedCode, player.Token, player.Name);
     }
 
     public GameService GetRoom(string roomCode)
@@ -72,24 +62,13 @@ public sealed class GameRoomManager(GameWordCatalog wordCatalog)
     private static string NormalizeRoomCode(string roomCode)
     {
         var normalizedCode = roomCode.Trim().ToUpperInvariant();
-        if (normalizedCode.Length != RoomCodeLength ||
-            normalizedCode.Any(character => RoomCodeAlphabet.IndexOf(character) < 0))
+        if (normalizedCode.Length is < 1 or > MaxRoomCodeLength ||
+            normalizedCode.Any(character => !char.IsAsciiLetterOrDigit(character)))
         {
-            throw new GameRuleException("Room not found. Check the code and try again.");
+            throw new GameRuleException($"Room code must be 1 to {MaxRoomCodeLength} letters or numbers.");
         }
 
         return normalizedCode;
-    }
-
-    private static string CreateRoomCode()
-    {
-        Span<char> code = stackalloc char[RoomCodeLength];
-        for (var index = 0; index < code.Length; index++)
-        {
-            code[index] = RoomCodeAlphabet[RandomNumberGenerator.GetInt32(RoomCodeAlphabet.Length)];
-        }
-
-        return new string(code);
     }
 
     private sealed class RoomEntry(GameService game, DateTimeOffset lastAccessedAt)

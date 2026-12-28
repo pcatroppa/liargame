@@ -41,22 +41,18 @@
 
                 @if (_session is null)
                 {
-                    <p class="muted">Create a room, or enter a code to join your friends.</p>
+                    <p class="muted">Enter a room code. New codes start a room; shared codes join one.</p>
                     <form class="join-form room-form" @onsubmit="JoinRoomAsync" @onsubmit:preventDefault>
                         <label for="player-name">YOUR NAME</label>
                         <input id="player-name" @bind="_playerName" @bind:event="oninput" maxlength="24" placeholder="e.g. Alex" autocomplete="nickname" disabled="@_busy" />
                         <label for="room-code">ROOM CODE</label>
                         <div class="input-row">
-                            <input id="room-code" class="room-code-input" @bind="_roomCode" @bind:event="oninput" maxlength="6" placeholder="e.g. 7K2P9M" autocomplete="off" autocapitalize="characters" disabled="@_busy" />
+                            <input id="room-code" class="room-code-input" @bind="_roomCode" @bind:event="oninput" maxlength="32" placeholder="e.g. game2026" autocomplete="off" autocapitalize="characters" disabled="@_busy" />
                             <button class="button button-primary" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_playerName) || string.IsNullOrWhiteSpace(_roomCode))">
-                                @(_busy ? "Joining..." : "Join room")
+                                @(_busy ? "Opening room..." : "Join / create room")
                                 <span aria-hidden="true">→</span>
                             </button>
                         </div>
-                        <button class="button button-secondary room-create-button" type="button" @onclick="CreateRoomAsync"
-                                disabled="@(_busy || string.IsNullOrWhiteSpace(_playerName))">
-                            Create a new room
-                        </button>
                     </form>
                 }
                 else
@@ -470,11 +466,7 @@
         _ = PollGameAsync();
     }
 
-    private Task JoinRoomAsync() => ConnectToRoomAsync(createRoom: false);
-
-    private Task CreateRoomAsync() => ConnectToRoomAsync(createRoom: true);
-
-    private async Task ConnectToRoomAsync(bool createRoom)
+    private async Task JoinRoomAsync()
     {
         _busy = true;
         _error = null;
@@ -485,9 +477,11 @@
                 _deviceId = await JavaScript.InvokeAsync<string>("liarGame.getDeviceId");
             }
 
-            var result = createRoom
-                ? await GameApi.CreateRoomAsync(_playerName.Trim(), _deviceId, _stopPolling.Token)
-                : await GameApi.JoinRoomAsync(_roomCode.Trim().ToUpperInvariant(), _playerName.Trim(), _deviceId, _stopPolling.Token);
+            var result = await GameApi.JoinRoomAsync(
+                _roomCode.Trim(),
+                _playerName.Trim(),
+                _deviceId,
+                _stopPolling.Token);
             if (result is not null)
             {
                 await SavePlayerSessionAsync(result);
