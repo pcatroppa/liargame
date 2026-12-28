@@ -11,7 +11,7 @@
             <span class="brand-mark">?</span>
             <span>LIAR<span class="brand-accent">GAME</span></span>
         </a>
-        <div class="live-pill"><span class="live-dot"></span> SAME ROOM, SAME GAME</div>
+        <div class="live-pill"><span class="live-dot"></span>@(_session is null ? "CREATE OR JOIN A ROOM" : $"ROOM {_session.RoomCode}")</div>
     </header>
 
     <main>
@@ -34,20 +34,22 @@
                 <div class="panel-heading">
                     <div>
                         <p class="eyebrow">YOUR SEAT</p>
-                        <h2>@(_session is null ? "Join the table" : $"Hey, {_session.Name}")</h2>
+                        <h2>@(_session is null ? "Join a room" : $"Hey, {_session.Name}")</h2>
                     </div>
                     <span class="seat-count">@(_snapshot?.Players.Count ?? 0) <span>PLAYING</span></span>
                 </div>
 
                 @if (_session is null)
                 {
-                    <p class="muted">Pick a name so everyone knows who’s in.</p>
-                    <form class="join-form" @onsubmit="JoinGameAsync" @onsubmit:preventDefault>
+                    <p class="muted">Enter a room code. New codes start a room; shared codes join one.</p>
+                    <form class="join-form room-form" @onsubmit="JoinRoomAsync" @onsubmit:preventDefault>
                         <label for="player-name">YOUR NAME</label>
+                        <input id="player-name" @bind="_playerName" @bind:event="oninput" maxlength="24" placeholder="e.g. Alex" autocomplete="nickname" disabled="@_busy" />
+                        <label for="room-code">ROOM CODE</label>
                         <div class="input-row">
-                            <input id="player-name" @bind="_playerName" @bind:event="oninput" maxlength="24" placeholder="e.g. Alex" autocomplete="nickname" disabled="@_busy" />
-                            <button class="button button-primary" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_playerName))">
-                                @(_busy ? "Joining..." : "Join game")
+                            <input id="room-code" class="room-code-input" @bind="_roomCode" @bind:event="oninput" maxlength="32" placeholder="e.g. game2026" autocomplete="off" autocapitalize="characters" disabled="@_busy" />
+                            <button class="button button-primary" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_playerName) || string.IsNullOrWhiteSpace(_roomCode))">
+                                @(_busy ? "Opening room..." : "Join / create room")
                                 <span aria-hidden="true">→</span>
                             </button>
                         </div>
@@ -55,6 +57,13 @@
                 }
                 else
                 {
+                    <div class="room-code-card">
+                        <div>
+                            <span>SHARE THIS ROOM CODE</span>
+                            <strong>@_session.RoomCode</strong>
+                        </div>
+                        <button class="button button-secondary" type="button" @onclick="CopyRoomCodeAsync">Copy</button>
+                    </div>
                     <div class="joined-card">
                         <span class="avatar">@Initial(_session.Name)</span>
                         <div class="joined-copy">
@@ -68,7 +77,7 @@
 
                 <div class="roster-heading">
                     <span>AT THE TABLE</span>
-                    <span>@(_snapshot is null ? "Connecting..." : $"{_snapshot.Players.Count} joined")</span>
+                    <span>@(_snapshot is null ? (_session is null ? "Join a room" : "Connecting...") : $"{_snapshot.Players.Count} joined")</span>
                 </div>
                 @if (_snapshot?.Players.Count > 0)
                 {
@@ -100,7 +109,7 @@
                 }
                 else
                 {
-                    <div class="empty-roster">Your crew will show up here.</div>
+                    <div class="empty-roster">@(_session is null ? "Join or create a room to see its players." : "Your crew will show up here.")</div>
                 }
             </section>
 
@@ -362,7 +371,7 @@
 
         <footer class="footer">
             <span>Made for friends who are very bad at lying.</span>
-            <span>@(_snapshot is null ? "Connecting to game..." : $"{_snapshot.WordCount} words in the deck")</span>
+            <span>@(_session is null ? "Create or join a room" : _snapshot is null ? "Connecting to room..." : $"{_snapshot.WordCount} words in the deck")</span>
         </footer>
     </main>
 </div>
@@ -376,6 +385,7 @@
     private PlayerAssignment? _assignment;
     private PlayerGameStatus? _playerStatus;
     private string _playerName = string.Empty;
+    private string _roomCode = string.Empty;
     private string _deviceId = string.Empty;
     private string? _error;
     private DateTimeOffset _lastHeartbeatSentAt = DateTimeOffset.MinValue;
@@ -415,27 +425,37 @@
             _deviceId = await JavaScript.InvokeAsync<string>("liarGame.getDeviceId");
             _session = await JavaScript.InvokeAsync<StoredSession?>("liarGame.getSession");
             var savedName = _session?.Name ?? await JavaScript.InvokeAsync<string?>("liarGame.getSavedName");
+            _roomCode = _session?.RoomCode ??
+                await JavaScript.InvokeAsync<string?>("liarGame.getSavedRoomCode") ?? string.Empty;
+            _playerName = savedName ?? string.Empty;
 
             if (_session is not null)
             {
                 try
                 {
-                    await GameApi.HeartbeatAsync(_session.Token, _stopPolling.Token);
+                    await GameApi.HeartbeatAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
                     _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
-                    await JavaScript.InvokeVoidAsync("liarGame.saveSession", _session.Token, _session.Name);
+                    await JavaScript.InvokeVoidAsync(
+                        "liarGame.saveSession",
+                        _session.RoomCode,
+                        _session.Token,
+                        _session.Name);
                 }
                 catch (HttpRequestException exception) when (IsExpiredSession(exception))
                 {
-                    await RestorePlayerAsync(savedName!);
+                    await RestorePlayerAsync(savedName!, _session.RoomCode);
                 }
             }
-            else if (!string.IsNullOrWhiteSpace(savedName))
+            else if (!string.IsNullOrWhiteSpace(savedName) && !string.IsNullOrWhiteSpace(_roomCode))
             {
-                await RestorePlayerAsync(savedName);
+                await RestorePlayerAsync(savedName, _roomCode);
             }
 
-            _snapshot = await GameApi.GetGameAsync(_stopPolling.Token);
-            await RefreshPlayerStatusAsync();
+            if (_session is not null)
+            {
+                _snapshot = await GameApi.GetGameAsync(_session.RoomCode, _stopPolling.Token);
+                await RefreshPlayerStatusAsync();
+            }
         }
         catch (HttpRequestException)
         {
@@ -446,7 +466,7 @@
         _ = PollGameAsync();
     }
 
-    private async Task JoinGameAsync()
+    private async Task JoinRoomAsync()
     {
         _busy = true;
         _error = null;
@@ -457,7 +477,11 @@
                 _deviceId = await JavaScript.InvokeAsync<string>("liarGame.getDeviceId");
             }
 
-            var result = await GameApi.JoinAsync(_playerName.Trim(), _deviceId, _stopPolling.Token);
+            var result = await GameApi.JoinRoomAsync(
+                _roomCode.Trim(),
+                _playerName.Trim(),
+                _deviceId,
+                _stopPolling.Token);
             if (result is not null)
             {
                 await SavePlayerSessionAsync(result);
@@ -486,17 +510,22 @@
         _error = null;
         try
         {
-            var updated = await GameApi.LeaveAsync(_session.Token, _stopPolling.Token);
+            await GameApi.LeaveAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
             await ClearPlayerSessionAsync();
             _playerName = string.Empty;
-            ApplySnapshot(updated);
+            _roomCode = string.Empty;
+            _snapshot = null;
         }
         catch (HttpRequestException exception)
         {
             if (IsExpiredSession(exception))
             {
+                var roomCode = _session.RoomCode;
+                var playerName = _session.Name;
                 await ClearPlayerSessionAsync();
-                _error = "Your player session expired. Join the game again.";
+                _roomCode = roomCode;
+                _playerName = playerName;
+                _error = "Your player session expired. Join the room again.";
             }
             else
             {
@@ -520,7 +549,7 @@
         _error = null;
         try
         {
-            _snapshot = await GameApi.StartRoundAsync(_session.Token, _stopPolling.Token);
+            _snapshot = await GameApi.StartRoundAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
             _assignment = null;
             await RefreshPlayerStatusAsync();
         }
@@ -545,7 +574,7 @@
         _error = null;
         try
         {
-            _snapshot = await GameApi.EndRoundAsync(_session.Token, _stopPolling.Token);
+            _snapshot = await GameApi.EndRoundAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
             _assignment = null;
             await RefreshPlayerStatusAsync();
         }
@@ -570,7 +599,7 @@
         _error = null;
         try
         {
-            _assignment = await GameApi.GetAssignmentAsync(_session.Token, _stopPolling.Token);
+            _assignment = await GameApi.GetAssignmentAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
         }
         catch (HttpRequestException exception)
         {
@@ -593,7 +622,7 @@
         _error = null;
         try
         {
-            await GameApi.RequestVoteAsync(_session.Token, _stopPolling.Token);
+            await GameApi.RequestVoteAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
             await RefreshGameAsync();
         }
         catch (HttpRequestException exception)
@@ -617,7 +646,7 @@
         _error = null;
         try
         {
-            await GameApi.RequestWordSkipAsync(_session.Token, _stopPolling.Token);
+            await GameApi.RequestWordSkipAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
             await RefreshGameAsync();
         }
         catch (HttpRequestException exception)
@@ -641,7 +670,7 @@
         _error = null;
         try
         {
-            await GameApi.CastVoteAsync(_session.Token, playerName, _stopPolling.Token);
+            await GameApi.CastVoteAsync(_session.RoomCode, _session.Token, playerName, _stopPolling.Token);
             await RefreshGameAsync();
         }
         catch (HttpRequestException exception)
@@ -665,7 +694,7 @@
         _error = null;
         try
         {
-            await GameApi.UndoVoteAsync(_session.Token, _stopPolling.Token);
+            await GameApi.UndoVoteAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
             await RefreshGameAsync();
         }
         catch (HttpRequestException exception)
@@ -680,9 +709,31 @@
 
     private void HideAssignment() => _assignment = null;
 
+    private async Task CopyRoomCodeAsync()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await JavaScript.InvokeVoidAsync("liarGame.copyText", _session.RoomCode);
+        }
+        catch (JSException)
+        {
+            _error = "Could not copy the room code. Select and copy it manually.";
+        }
+    }
+
     private async Task RefreshGameAsync()
     {
-        var updated = await GameApi.GetGameAsync(_stopPolling.Token);
+        if (_session is null)
+        {
+            return;
+        }
+
+        var updated = await GameApi.GetGameAsync(_session.RoomCode, _stopPolling.Token);
         ApplySnapshot(updated);
         await RefreshPlayerStatusAsync();
     }
@@ -691,7 +742,7 @@
     {
         _playerStatus = _session is null
             ? null
-            : await GameApi.GetPlayerStatusAsync(_session.Token, _stopPolling.Token);
+            : await GameApi.GetPlayerStatusAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
 
         if (_playerStatus?.IsEliminated == true || _snapshot?.VoteInProgress == true)
         {
@@ -709,18 +760,19 @@
                 try
                 {
                     var session = _session;
-                    if (!_busy &&
-                        session is not null &&
-                        DateTimeOffset.UtcNow - _lastHeartbeatSentAt >= HeartbeatInterval)
+                    if (session is null)
                     {
-                        await GameApi.HeartbeatAsync(session.Token, _stopPolling.Token);
+                        continue;
+                    }
+
+                    if (!_busy && DateTimeOffset.UtcNow - _lastHeartbeatSentAt >= HeartbeatInterval)
+                    {
+                        await GameApi.HeartbeatAsync(session.RoomCode, session.Token, _stopPolling.Token);
                         _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
                     }
 
-                    var updated = await GameApi.GetGameAsync(_stopPolling.Token);
-                    var playerStatus = session is null
-                        ? null
-                        : await GameApi.GetPlayerStatusAsync(session.Token, _stopPolling.Token);
+                    var updated = await GameApi.GetGameAsync(session.RoomCode, _stopPolling.Token);
+                    var playerStatus = await GameApi.GetPlayerStatusAsync(session.RoomCode, session.Token, _stopPolling.Token);
                     await InvokeAsync(() =>
                     {
                         ApplySnapshot(updated);
@@ -734,10 +786,10 @@
                     {
                         if (IsExpiredSession(exception))
                         {
-                            var playerName = _session?.Name;
-                            if (!string.IsNullOrWhiteSpace(playerName))
+                            var currentSession = _session;
+                            if (currentSession is not null)
                             {
-                                await RestorePlayerAsync(playerName);
+                                await RestorePlayerAsync(currentSession.Name, currentSession.RoomCode);
                             }
                         }
                         else
@@ -755,11 +807,11 @@
         }
     }
 
-    private async Task RestorePlayerAsync(string name)
+    private async Task RestorePlayerAsync(string name, string roomCode)
     {
         try
         {
-            var result = await GameApi.JoinAsync(name, _deviceId, _stopPolling.Token);
+            var result = await GameApi.JoinRoomAsync(roomCode, name, _deviceId, _stopPolling.Token);
             if (result is not null)
             {
                 await SavePlayerSessionAsync(result);
@@ -770,16 +822,21 @@
         {
             await JavaScript.InvokeVoidAsync("liarGame.clearSessionToken");
             _session = null;
+            _snapshot = null;
+            _assignment = null;
+            _playerStatus = null;
             _playerName = name;
+            _roomCode = roomCode;
             _error = exception.Message;
         }
     }
 
-    private async Task SavePlayerSessionAsync(JoinResult result)
+    private async Task SavePlayerSessionAsync(RoomSession result)
     {
-        _session = new StoredSession(result.Token, result.Name);
+        _session = new StoredSession(result.RoomCode, result.Token, result.Name);
+        _roomCode = result.RoomCode;
         _lastHeartbeatSentAt = DateTimeOffset.UtcNow;
-        await JavaScript.InvokeVoidAsync("liarGame.saveSession", result.Token, result.Name);
+        await JavaScript.InvokeVoidAsync("liarGame.saveSession", result.RoomCode, result.Token, result.Name);
     }
 
     private async Task ClearPlayerSessionAsync()
@@ -788,10 +845,12 @@
         _session = null;
         _assignment = null;
         _playerStatus = null;
+        _snapshot = null;
     }
 
     private static bool IsExpiredSession(HttpRequestException exception) =>
-        exception.Message.Contains("Player session not found.", StringComparison.OrdinalIgnoreCase);
+        exception.Message.Contains("Player session not found.", StringComparison.OrdinalIgnoreCase) ||
+        exception.Message.Contains("Room not found.", StringComparison.OrdinalIgnoreCase);
 
     private void ApplySnapshot(GameSnapshot? updated)
     {
@@ -831,5 +890,5 @@
         _stopPolling.Dispose();
     }
 
-    private sealed record StoredSession(string Token, string Name);
+    private sealed record StoredSession(string RoomCode, string Token, string Name);
 }

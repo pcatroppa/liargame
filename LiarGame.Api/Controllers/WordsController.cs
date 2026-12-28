@@ -5,17 +5,17 @@ namespace LiarGame.Api.Controllers;
 
 [ApiController]
 [Route("api/words")]
-public sealed class WordsController(GameService game) : ControllerBase
+public sealed class WordsController(GameWordCatalog words) : ControllerBase
 {
     [HttpGet]
-    public IReadOnlyList<WordCatalogEntry> GetWords() => game.GetWords();
+    public IReadOnlyList<WordCatalogEntry> GetWords() => words.GetWords();
 
     [HttpPost]
     public ActionResult<WordCatalogEntry> AddWord([FromBody] WordRequest request)
     {
         try
         {
-            var word = game.AddWord(
+            var word = words.AddWord(
                 request.Word ?? string.Empty,
                 request.Category ?? string.Empty,
                 request.Hint ?? string.Empty);

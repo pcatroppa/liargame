@@ -4,7 +4,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddSwaggerGen();
-builder.Services.AddSingleton<GameService>();
+builder.Services.AddSingleton<GameWordCatalog>();
+builder.Services.AddSingleton<GameRoomManager>();
 
 var app = builder.Build();
 
