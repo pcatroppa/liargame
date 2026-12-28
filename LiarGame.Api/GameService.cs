@@ -6,7 +6,7 @@ public sealed class GameService
 {
     private static readonly TimeSpan PlayerInactivityTimeout = TimeSpan.FromMinutes(15);
 
-    private static readonly GameWord[] StarterWords =
+    internal static readonly GameWord[] StarterWords =
     [
 
         new("Pizza", "Food", "round", "warm", "shared"),
@@ -1014,7 +1014,7 @@ new("Speaker", "Technology", "loud", "cone", "sound")
 
     private readonly object _gate = new();
     private readonly List<Player> _players = [];
-    private readonly List<GameWord> _words = [.. StarterWords.Select(ValidateStarterWord)];
+    private readonly GameWordCatalog _wordCatalog;
     private readonly HashSet<string> _usedWordNames = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _eliminatedTokens = new(StringComparer.Ordinal);
     private readonly HashSet<string> _voteRequests = new(StringComparer.Ordinal);
@@ -1035,6 +1035,14 @@ new("Speaker", "Technology", "loud", "cone", "sound")
     private bool _roundInProgress;
     private bool _voteInProgress;
     private bool _playerVotingStarted;
+
+    public GameService(GameWordCatalog wordCatalog)
+    {
+        _wordCatalog = wordCatalog;
+    }
+
+    internal static GameWord[] GetStarterWords() =>
+        [.. StarterWords.Select(ValidateStarterWord)];
 
     public JoinResult Join(string name, string deviceId)
     {
@@ -1115,54 +1123,10 @@ new("Speaker", "Technology", "loud", "cone", "sound")
     }
 
     public IReadOnlyList<WordCatalogEntry> GetWords()
-    {
-        lock (_gate)
-        {
-            return _words
-                .OrderBy(entry => entry.Category, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(entry => entry.Word, StringComparer.OrdinalIgnoreCase)
-                .Select(entry => new WordCatalogEntry(entry.Word, entry.Category))
-                .ToArray();
-        }
-    }
+        => _wordCatalog.GetWords();
 
-    public GameWord AddWord(string word, string category, string hint)
-    {
-        var cleanWord = word.Trim();
-        if (cleanWord.Length is < 1 or > 40)
-        {
-            throw new GameRuleException("Word must be between 1 and 40 characters.");
-        }
-
-        var cleanCategory = category.Trim();
-        if (cleanCategory.Length is < 1 or > 30)
-        {
-            throw new GameRuleException("Category must be between 1 and 30 characters.");
-        }
-
-        var cleanHint = hint.Trim();
-        if (cleanHint.Length is < 1 or > 40)
-        {
-            throw new GameRuleException("Hint must be between 1 and 40 characters.");
-        }
-
-        if (HintContainsWord(cleanWord, cleanHint))
-        {
-            throw new GameRuleException("Hint cannot contain the word.");
-        }
-
-        lock (_gate)
-        {
-            if (_words.Any(entry => string.Equals(entry.Word, cleanWord, StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new GameRuleException("That word is already in the list.");
-            }
-
-            var entry = new GameWord(cleanWord, cleanCategory, cleanHint, cleanHint, cleanHint);
-            _words.Add(entry);
-            return entry;
-        }
-    }
+    public GameWord AddWord(string word, string category, string hint) =>
+        _wordCatalog.AddWord(word, category, hint);
 
     private static GameWord ValidateStarterWord(GameWord entry)
     {
@@ -1189,18 +1153,19 @@ new("Speaker", "Technology", "loud", "cone", "sound")
 
     private GameWord DrawNextWord()
     {
-        var availableWords = _words
+        var words = _wordCatalog.GetAllWords();
+        var availableWords = words
             .Where(entry => !_usedWordNames.Contains(entry.Word))
             .ToArray();
         if (availableWords.Length == 0)
         {
             _usedWordNames.Clear();
-            availableWords = _words
+            availableWords = words
                 .Where(entry => !string.Equals(entry.Word, _previousWord, StringComparison.OrdinalIgnoreCase))
                 .ToArray();
             if (availableWords.Length == 0)
             {
-                availableWords = _words.ToArray();
+                availableWords = words;
             }
         }
 
@@ -1605,7 +1570,7 @@ new("Speaker", "Technology", "loud", "cone", "sound")
             _captainName,
             _firstPlayerName,
             _players.Select(player => player.Name).ToArray(),
-            _words.Count,
+            _wordCatalog.Count,
             _voteInProgress,
             _roundInProgress && !_playerVotingStarted,
             _wordSkipRequests.Count,

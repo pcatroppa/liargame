@@ -11,15 +11,20 @@ window.liarGame = {
     },
     getSavedName: () =>
         localStorage.getItem("liargame.name") ?? sessionStorage.getItem("liargame.name"),
+    getSavedRoomCode: () =>
+        sessionStorage.getItem("liargame.roomCode") ?? localStorage.getItem("liargame.roomCode"),
     getSession: () => {
         const token = sessionStorage.getItem("liargame.token");
         const name = localStorage.getItem("liargame.name") ?? sessionStorage.getItem("liargame.name");
-        return token && name ? { token, name } : null;
+        const roomCode = sessionStorage.getItem("liargame.roomCode") ?? localStorage.getItem("liargame.roomCode");
+        return token && name && roomCode ? { roomCode, token, name } : null;
     },
-    saveSession: (token, name) => {
+    saveSession: (roomCode, token, name) => {
         sessionStorage.setItem("liargame.token", token);
         sessionStorage.setItem("liargame.name", name);
+        sessionStorage.setItem("liargame.roomCode", roomCode);
         localStorage.setItem("liargame.name", name);
+        localStorage.setItem("liargame.roomCode", roomCode);
     },
     clearSessionToken: () => {
         sessionStorage.removeItem("liargame.token");
@@ -27,8 +32,11 @@ window.liarGame = {
     clearSession: () => {
         sessionStorage.removeItem("liargame.token");
         sessionStorage.removeItem("liargame.name");
+        sessionStorage.removeItem("liargame.roomCode");
         localStorage.removeItem("liargame.name");
+        localStorage.removeItem("liargame.roomCode");
     },
+    copyText: text => navigator.clipboard.writeText(text),
     confirmLeave: (roundInProgress) => window.confirm(
         roundInProgress
             ? "Leaving will end this round for everyone. Leave the game?"
