@@ -4,41 +4,48 @@ namespace LiarGame.Web;
 
 public sealed class GameApiClient(HttpClient http)
 {
-    public Task<GameSnapshot?> GetGameAsync(CancellationToken cancellationToken = default) =>
-        http.GetFromJsonAsync<GameSnapshot>("api/game", cancellationToken);
+    public Task<RoomSession?> JoinRoomAsync(
+        string roomCode,
+        string name,
+        string deviceId,
+        CancellationToken cancellationToken = default) =>
+        PostAsync<RoomSession>($"api/rooms/{Uri.EscapeDataString(roomCode)}/players", new JoinRequest(name, deviceId), cancellationToken);
 
-    public Task<JoinResult?> JoinAsync(string name, string deviceId, CancellationToken cancellationToken = default) =>
-        PostAsync<JoinResult>("api/game/players", new JoinRequest(name, deviceId), cancellationToken);
+    public Task<GameSnapshot?> GetGameAsync(string roomCode, CancellationToken cancellationToken = default) =>
+        http.GetFromJsonAsync<GameSnapshot>(GamePath(roomCode), cancellationToken);
 
-    public Task HeartbeatAsync(string token, CancellationToken cancellationToken = default) =>
-        PostWithoutResponseAsync("api/game/players/heartbeat", new PlayerSession(token), cancellationToken);
+    public Task HeartbeatAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostWithoutResponseAsync(GamePath(roomCode, "/players/heartbeat"), new PlayerSession(token), cancellationToken);
 
-    public Task<GameSnapshot?> LeaveAsync(string token, CancellationToken cancellationToken = default) =>
-        PostAsync<GameSnapshot>("api/game/players/leave", new PlayerSession(token), cancellationToken);
+    public Task<GameSnapshot?> LeaveAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>(GamePath(roomCode, "/players/leave"), new PlayerSession(token), cancellationToken);
 
-    public Task<GameSnapshot?> StartRoundAsync(string token, CancellationToken cancellationToken = default) =>
-        PostAsync<GameSnapshot>("api/game/rounds", new PlayerSession(token), cancellationToken);
+    public Task<GameSnapshot?> StartRoundAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>(GamePath(roomCode, "/rounds"), new PlayerSession(token), cancellationToken);
 
-    public Task<GameSnapshot?> EndRoundAsync(string token, CancellationToken cancellationToken = default) =>
-        PostAsync<GameSnapshot>("api/game/rounds/finish", new PlayerSession(token), cancellationToken);
+    public Task<GameSnapshot?> EndRoundAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>(GamePath(roomCode, "/rounds/finish"), new PlayerSession(token), cancellationToken);
 
-    public Task<PlayerAssignment?> GetAssignmentAsync(string token, CancellationToken cancellationToken = default) =>
-        PostAsync<PlayerAssignment>("api/game/assignment", new PlayerSession(token), cancellationToken);
+    public Task<PlayerAssignment?> GetAssignmentAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostAsync<PlayerAssignment>(GamePath(roomCode, "/assignment"), new PlayerSession(token), cancellationToken);
 
-    public Task<PlayerGameStatus?> GetPlayerStatusAsync(string token, CancellationToken cancellationToken = default) =>
-        PostAsync<PlayerGameStatus>("api/game/player-status", new PlayerSession(token), cancellationToken);
+    public Task<PlayerGameStatus?> GetPlayerStatusAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostAsync<PlayerGameStatus>(GamePath(roomCode, "/player-status"), new PlayerSession(token), cancellationToken);
 
-    public Task<GameSnapshot?> RequestVoteAsync(string token, CancellationToken cancellationToken = default) =>
-        PostAsync<GameSnapshot>("api/game/vote-request", new PlayerSession(token), cancellationToken);
+    public Task<GameSnapshot?> RequestVoteAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>(GamePath(roomCode, "/vote-request"), new PlayerSession(token), cancellationToken);
 
-    public Task<GameSnapshot?> RequestWordSkipAsync(string token, CancellationToken cancellationToken = default) =>
-        PostAsync<GameSnapshot>("api/game/word-skip", new PlayerSession(token), cancellationToken);
+    public Task<GameSnapshot?> RequestWordSkipAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>(GamePath(roomCode, "/word-skip"), new PlayerSession(token), cancellationToken);
 
-    public Task<GameSnapshot?> CastVoteAsync(string token, string playerName, CancellationToken cancellationToken = default) =>
-        PostAsync<GameSnapshot>("api/game/votes", new VoteCastRequest(token, playerName), cancellationToken);
+    public Task<GameSnapshot?> CastVoteAsync(string roomCode, string token, string playerName, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>(GamePath(roomCode, "/votes"), new VoteCastRequest(token, playerName), cancellationToken);
 
-    public Task<GameSnapshot?> UndoVoteAsync(string token, CancellationToken cancellationToken = default) =>
-        PostAsync<GameSnapshot>("api/game/votes/undo", new PlayerSession(token), cancellationToken);
+    public Task<GameSnapshot?> UndoVoteAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>(GamePath(roomCode, "/votes/undo"), new PlayerSession(token), cancellationToken);
+
+    private static string GamePath(string roomCode, string suffix = "") =>
+        $"api/rooms/{Uri.EscapeDataString(roomCode)}/game{suffix}";
 
     private async Task<T?> PostAsync<T>(string path, object payload, CancellationToken cancellationToken)
     {
@@ -73,7 +80,7 @@ public sealed class GameApiClient(HttpClient http)
     private sealed record VoteCastRequest(string Token, string PlayerName);
 }
 
-public sealed record JoinResult(string Token, string Name);
+public sealed record RoomSession(string RoomCode, string Token, string Name);
 
 public sealed record GameSnapshot(
     int RoundNumber,

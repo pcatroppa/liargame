@@ -222,6 +222,57 @@ h2 {
     border-color: #a2ff5b;
 }
 
+.room-form > input {
+    width: 100%;
+    height: 45px;
+    margin-bottom: 15px;
+    padding: 0 13px;
+    border: 1px solid #383a33;
+    border-radius: 8px;
+    outline: none;
+    background: #11120f;
+    color: #f5f4f0;
+}
+
+.room-form > input:focus {
+    border-color: #a2ff5b;
+}
+
+.room-form .room-code-input {
+    font-family: 'DM Mono', monospace;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+.room-code-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding: 12px 13px;
+    border: 1px solid #414a37;
+    border-radius: 10px;
+    background: #151712;
+}
+
+.room-code-card > div {
+    display: grid;
+    gap: 4px;
+}
+
+.room-code-card span {
+    color: #85877f;
+    font: 9px 'DM Mono', monospace;
+    letter-spacing: .1em;
+}
+
+.room-code-card strong {
+    color: #a2ff5b;
+    font: 600 21px 'DM Mono', monospace;
+    letter-spacing: .15em;
+}
+
 .button {
     display: inline-flex;
     min-height: 43px;
@@ -828,6 +879,12 @@ h2 {
 
     .input-row input {
         height: 44px;
+        padding: 0 10px;
+    }
+
+    .room-form > input {
+        height: 44px;
+        margin-bottom: 12px;
         padding: 0 10px;
     }
 
