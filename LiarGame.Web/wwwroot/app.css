@@ -650,6 +650,10 @@ h2 {
     letter-spacing: .1em;
 }
 
+.clue-form label.clue-error-label {
+    color: #ffb39e;
+}
+
 .clue-form textarea {
     width: 100%;
     min-height: 76px;

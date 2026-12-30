@@ -6,7 +6,7 @@ public sealed class GameService
 {
     private static readonly TimeSpan PlayerInactivityTimeout = TimeSpan.FromMinutes(15);
     private const int PassesBeforeAutomaticVote = 3;
-    private const int MaxClueLength = 200;
+    private const int MaxClueLength = 100;
 
     internal static readonly GameWord[] StarterWords =
     [

@@ -107,7 +107,7 @@ public sealed class GameServiceTests
         var currentPlayer = players.Single(player => player.Name == snapshot.CurrentTurnPlayerName);
 
         Assert.Throws<GameRuleException>(() => game.SubmitClue(currentPlayer.Token, "  "));
-        Assert.Throws<GameRuleException>(() => game.SubmitClue(currentPlayer.Token, new string('x', 201)));
+        Assert.Throws<GameRuleException>(() => game.SubmitClue(currentPlayer.Token, new string('x', 101)));
 
         snapshot = game.GetSnapshot();
         Assert.Empty(snapshot.ClueHistory);
