@@ -5,6 +5,8 @@ namespace LiarGame.Api;
 public sealed class GameService
 {
     private static readonly TimeSpan PlayerInactivityTimeout = TimeSpan.FromMinutes(15);
+    private const int PassesBeforeAutomaticVote = 3;
+    private const int MaxClueLength = 100;
 
     internal static readonly GameWord[] StarterWords =
     [
@@ -1020,13 +1022,17 @@ new("Speaker", "Technology", "loud", "cone", "sound")
     private readonly HashSet<string> _voteRequests = new(StringComparer.Ordinal);
     private readonly HashSet<string> _wordSkipRequests = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _votes = new(StringComparer.Ordinal);
+    private readonly List<string> _turnOrderTokens = [];
+    private readonly HashSet<string> _turnsInCurrentPass = new(StringComparer.Ordinal);
+    private readonly List<ClueEntry> _clueHistory = [];
     private int _roundNumber;
-    private string? _captainToken;
+    private int _passesSinceLastVote;
     private string? _captainName;
     private string? _previousLiarToken;
     private string? _previousWord;
     private string? _firstPlayerToken;
     private string? _firstPlayerName;
+    private string? _currentTurnToken;
     private string? _word;
     private string? _liarToken;
     private string? _liarHint;
@@ -1182,7 +1188,7 @@ new("Speaker", "Technology", "loud", "cone", "sound")
             RemoveInactivePlayers();
             if (_roundInProgress)
             {
-                throw new GameRuleException("End the current round before starting another.");
+                throw new GameRuleException("Wait for the current round to finish before starting another.");
             }
 
             var captain = FindPlayer(token);
@@ -1199,11 +1205,21 @@ new("Speaker", "Technology", "loud", "cone", "sound")
                 .ToArray();
             _liarToken = possibleLiars[Random.Shared.Next(possibleLiars.Length)].Token;
             _previousLiarToken = _liarToken;
-            _captainToken = captain.Token;
             _captainName = captain.Name;
-            var firstPlayer = _players[Random.Shared.Next(_players.Count)];
+            var firstPlayerIndex = Random.Shared.Next(_players.Count);
+            var firstPlayer = _players[firstPlayerIndex];
             _firstPlayerToken = firstPlayer.Token;
             _firstPlayerName = firstPlayer.Name;
+            _turnOrderTokens.Clear();
+            for (var offset = 0; offset < _players.Count; offset++)
+            {
+                _turnOrderTokens.Add(_players[(firstPlayerIndex + offset) % _players.Count].Token);
+            }
+
+            _currentTurnToken = firstPlayer.Token;
+            _turnsInCurrentPass.Clear();
+            _clueHistory.Clear();
+            _passesSinceLastVote = 0;
             _eliminatedTokens.Clear();
             _voteRequests.Clear();
             _wordSkipRequests.Clear();
@@ -1219,27 +1235,6 @@ new("Speaker", "Technology", "loud", "cone", "sound")
                 CompleteLiarWin(null);
             }
 
-            return CreateSnapshot();
-        }
-    }
-
-    public GameSnapshot EndRound(string token)
-    {
-        lock (_gate)
-        {
-            RemoveInactivePlayers();
-            FindPlayer(token);
-            if (!_roundInProgress)
-            {
-                throw new GameRuleException("There is no round in progress.");
-            }
-
-            if (!string.Equals(token, _captainToken, StringComparison.Ordinal))
-            {
-                throw new GameRuleException("Only the captain can end the round.");
-            }
-
-            EndCurrentRound();
             return CreateSnapshot();
         }
     }
@@ -1278,6 +1273,61 @@ new("Speaker", "Technology", "loud", "cone", "sound")
         }
     }
 
+    public GameSnapshot SubmitClue(string token, string clue)
+    {
+        lock (_gate)
+        {
+            RemoveInactivePlayers();
+            var player = FindPlayer(token);
+            EnsureEligibleVoter(token);
+
+            if (!_roundInProgress)
+            {
+                throw new GameRuleException("There is no round in progress.");
+            }
+
+            if (_voteInProgress)
+            {
+                throw new GameRuleException("Clues cannot be submitted while voting.");
+            }
+
+            if (!string.Equals(token, _currentTurnToken, StringComparison.Ordinal))
+            {
+                throw new GameRuleException("It is not your turn to submit a clue.");
+            }
+
+            var cleanClue = clue.Trim();
+            if (cleanClue.Length is < 1 or > MaxClueLength)
+            {
+                throw new GameRuleException($"Clue must be between 1 and {MaxClueLength} characters.");
+            }
+
+            var secret = _word ?? throw new InvalidOperationException("The round has no secret word.");
+            if (ContainsSecretFragment(secret, cleanClue))
+            {
+                throw new GameRuleException("Clue cannot include the secret word or a 3+ character fragment of it.");
+            }
+
+            _clueHistory.Add(new ClueEntry(_clueHistory.Count + 1, player.Name, cleanClue));
+            _turnsInCurrentPass.Add(token);
+            _wordSkipRequests.Clear();
+            _currentTurnToken = FindNextEligibleToken(token);
+
+            var eligibleTokens = GetEligiblePlayers().Select(eligiblePlayer => eligiblePlayer.Token).ToArray();
+            if (eligibleTokens.All(_turnsInCurrentPass.Contains))
+            {
+                _passesSinceLastVote++;
+                _turnsInCurrentPass.Clear();
+                if (_passesSinceLastVote >= PassesBeforeAutomaticVote)
+                {
+                    StartPlayerVoting();
+                }
+            }
+
+            return CreateSnapshot();
+        }
+    }
+
     public GameSnapshot RequestVote(string token)
     {
         lock (_gate)
@@ -1306,12 +1356,7 @@ new("Speaker", "Technology", "loud", "cone", "sound")
             var majority = eligiblePlayers.Length / 2 + 1;
             if (_voteRequests.Count >= majority)
             {
-                _voteInProgress = true;
-                _playerVotingStarted = true;
-                _voteRequests.Clear();
-                _wordSkipRequests.Clear();
-                _votes.Clear();
-                _lastVoteResult = null;
+                StartPlayerVoting();
             }
 
             return CreateSnapshot();
@@ -1334,6 +1379,11 @@ new("Speaker", "Technology", "loud", "cone", "sound")
             if (_playerVotingStarted)
             {
                 throw new GameRuleException("The first player vote has already started.");
+            }
+
+            if (_clueHistory.Count > 0)
+            {
+                throw new GameRuleException("The word cannot be skipped after clue turns begin.");
             }
 
             var eligiblePlayers = GetEligiblePlayers();
@@ -1409,6 +1459,8 @@ new("Speaker", "Technology", "loud", "cone", "sound")
             _voteInProgress = false;
             _voteRequests.Clear();
             _votes.Clear();
+            _passesSinceLastVote = 0;
+            _turnsInCurrentPass.Clear();
 
             if (leadingTokens.Length > 1)
             {
@@ -1429,6 +1481,11 @@ new("Speaker", "Technology", "loud", "cone", "sound")
             }
 
             _eliminatedTokens.Add(selectedPlayer.Token);
+            if (string.Equals(selectedPlayer.Token, _currentTurnToken, StringComparison.Ordinal))
+            {
+                _currentTurnToken = FindNextEligibleToken(selectedPlayer.Token);
+            }
+
             if (GetEligiblePlayers().Length < 3)
             {
                 CompleteLiarWin(selectedPlayer.Name);
@@ -1508,6 +1565,84 @@ new("Speaker", "Technology", "loud", "cone", "sound")
         _lastVoteResult = result;
     }
 
+    private void StartPlayerVoting()
+    {
+        _voteInProgress = true;
+        _playerVotingStarted = true;
+        _voteRequests.Clear();
+        _wordSkipRequests.Clear();
+        _votes.Clear();
+        _lastVoteResult = null;
+    }
+
+    private string? FindNextEligibleToken(string token)
+    {
+        var currentIndex = _turnOrderTokens.FindIndex(turnToken =>
+            string.Equals(turnToken, token, StringComparison.Ordinal));
+        if (currentIndex < 0)
+        {
+            return GetEligiblePlayers().FirstOrDefault()?.Token;
+        }
+
+        for (var offset = 1; offset <= _turnOrderTokens.Count; offset++)
+        {
+            var candidate = _turnOrderTokens[(currentIndex + offset) % _turnOrderTokens.Count];
+            if (!_eliminatedTokens.Contains(candidate) &&
+                _players.Any(player => string.Equals(player.Token, candidate, StringComparison.Ordinal)))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool ContainsSecretFragment(string secret, string clue)
+    {
+        var clueWithoutPunctuation = Regex.Replace(clue, @"[^\p{L}\p{N}\s]+", string.Empty);
+        var clueWords = Regex.Matches(clueWithoutPunctuation, @"[\p{L}\p{N}]+")
+            .Select(match => match.Value)
+            .ToArray();
+        var secretWords = Regex.Matches(secret, @"[\p{L}\p{N}]+")
+            .Select(match => match.Value)
+            .ToArray();
+        var combinedSecret = Regex.Replace(secret, @"[^\p{L}\p{N}]+", string.Empty);
+        if (combinedSecret.Length >= 3 &&
+            clueWords.Any(clueWord => clueWord.Contains(combinedSecret, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        foreach (var secretWord in secretWords)
+        {
+            if (secretWord.Length < 3)
+            {
+                if (clueWords.Any(clueWord =>
+                        string.Equals(clueWord, secretWord, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            for (var fragmentLength = 3; fragmentLength <= secretWord.Length; fragmentLength++)
+            {
+                for (var start = 0; start <= secretWord.Length - fragmentLength; start++)
+                {
+                    var fragment = secretWord.Substring(start, fragmentLength);
+                    if (clueWords.Any(clueWord =>
+                            clueWord.Contains(fragment, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     private void RemoveInactivePlayers()
     {
         var cutoff = DateTimeOffset.UtcNow - PlayerInactivityTimeout;
@@ -1537,10 +1672,13 @@ new("Speaker", "Technology", "loud", "cone", "sound")
         _word = null;
         _liarToken = null;
         _liarHint = null;
-        _captainToken = null;
         _captainName = null;
         _firstPlayerToken = null;
         _firstPlayerName = null;
+        _currentTurnToken = null;
+        _turnOrderTokens.Clear();
+        _turnsInCurrentPass.Clear();
+        _passesSinceLastVote = 0;
         _eliminatedTokens.Clear();
         _voteRequests.Clear();
         _wordSkipRequests.Clear();
@@ -1556,6 +1694,8 @@ new("Speaker", "Technology", "loud", "cone", "sound")
         var eligiblePlayerCount = _roundInProgress ? GetEligiblePlayers().Length : 0;
         var voteRequestThreshold = eligiblePlayerCount == 0 ? 0 : eligiblePlayerCount / 2 + 1;
         var wordSkipRequestThreshold = eligiblePlayerCount == 0 ? 0 : eligiblePlayerCount / 2 + 1;
+        var currentTurnPlayerName = _players.FirstOrDefault(player =>
+            string.Equals(player.Token, _currentTurnToken, StringComparison.Ordinal))?.Name;
         var voteTallies = _voteInProgress
             ? GetEligiblePlayers()
                 .Select(player => new VoteTally(
@@ -1569,10 +1709,13 @@ new("Speaker", "Technology", "loud", "cone", "sound")
             _roundInProgress,
             _captainName,
             _firstPlayerName,
+            currentTurnPlayerName,
+            _passesSinceLastVote,
+            _clueHistory.ToArray(),
             _players.Select(player => player.Name).ToArray(),
             _wordCatalog.Count,
             _voteInProgress,
-            _roundInProgress && !_playerVotingStarted,
+            _roundInProgress && !_playerVotingStarted && _clueHistory.Count == 0,
             _wordSkipRequests.Count,
             wordSkipRequestThreshold,
             _wordVersion,
@@ -1612,6 +1755,9 @@ public sealed record GameSnapshot(
     bool RoundInProgress,
     string? CaptainName,
     string? FirstPlayerName,
+    string? CurrentTurnPlayerName,
+    int PassesSinceLastVote,
+    IReadOnlyList<ClueEntry> ClueHistory,
     IReadOnlyList<string> Players,
     int WordCount,
     bool VoteInProgress,
@@ -1625,6 +1771,8 @@ public sealed record GameSnapshot(
     IReadOnlyList<VoteTally> VoteTallies,
     IReadOnlyList<string> EliminatedPlayers,
     VoteResult? LastVoteResult);
+
+public sealed record ClueEntry(int TurnNumber, string PlayerName, string Clue);
 
 public sealed record VoteTally(string PlayerName, int VotesReceived, bool HasVoted);
 
