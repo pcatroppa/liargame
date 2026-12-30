@@ -1302,6 +1302,12 @@ new("Speaker", "Technology", "loud", "cone", "sound")
                 throw new GameRuleException($"Clue must be between 1 and {MaxClueLength} characters.");
             }
 
+            var secret = _word ?? throw new InvalidOperationException("The round has no secret word.");
+            if (ContainsSecretFragment(secret, cleanClue))
+            {
+                throw new GameRuleException("Clue cannot include the secret word or a 3+ character fragment of it.");
+            }
+
             _clueHistory.Add(new ClueEntry(_clueHistory.Count + 1, player.Name, cleanClue));
             _turnsInCurrentPass.Add(token);
             _wordSkipRequests.Clear();
@@ -1589,6 +1595,52 @@ new("Speaker", "Technology", "loud", "cone", "sound")
         }
 
         return null;
+    }
+
+    private static bool ContainsSecretFragment(string secret, string clue)
+    {
+        var clueWithoutPunctuation = Regex.Replace(clue, @"[^\p{L}\p{N}\s]+", string.Empty);
+        var clueWords = Regex.Matches(clueWithoutPunctuation, @"[\p{L}\p{N}]+")
+            .Select(match => match.Value)
+            .ToArray();
+        var secretWords = Regex.Matches(secret, @"[\p{L}\p{N}]+")
+            .Select(match => match.Value)
+            .ToArray();
+        var combinedSecret = Regex.Replace(secret, @"[^\p{L}\p{N}]+", string.Empty);
+        if (combinedSecret.Length >= 3 &&
+            clueWords.Any(clueWord => clueWord.Contains(combinedSecret, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        foreach (var secretWord in secretWords)
+        {
+            if (secretWord.Length < 3)
+            {
+                if (clueWords.Any(clueWord =>
+                        string.Equals(clueWord, secretWord, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            for (var fragmentLength = 3; fragmentLength <= secretWord.Length; fragmentLength++)
+            {
+                for (var start = 0; start <= secretWord.Length - fragmentLength; start++)
+                {
+                    var fragment = secretWord.Substring(start, fragmentLength);
+                    if (clueWords.Any(clueWord =>
+                            clueWord.Contains(fragment, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     private void RemoveInactivePlayers()

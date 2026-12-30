@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace LiarGame.Api.Tests;
@@ -111,6 +112,40 @@ public sealed class GameServiceTests
         snapshot = game.GetSnapshot();
         Assert.Empty(snapshot.ClueHistory);
         Assert.Equal(currentPlayer.Name, snapshot.CurrentTurnPlayerName);
+    }
+
+    [Fact]
+    public void SubmitClue_RejectsSecretAndPunctuatedSecretFragment()
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var game = CreateGameWithThreePlayers(out var players);
+            var snapshot = game.StartRound(players[0].Token);
+            var currentPlayer = players.Single(player => player.Name == snapshot.CurrentTurnPlayerName);
+            var secret = players
+                .Select(player => game.GetAssignment(player.Token))
+                .First(assignment => !assignment.IsLiar)
+                .Word!;
+            var secretWord = Regex.Matches(secret, @"[\p{L}\p{N}]+")
+                .Select(match => match.Value)
+                .FirstOrDefault(word => word.Length > 3);
+            if (secretWord is null)
+            {
+                continue;
+            }
+
+            Assert.Throws<GameRuleException>(() => game.SubmitClue(currentPlayer.Token, $"clue: {secret}"));
+            var fragment = secretWord.Substring(1, 3);
+            var punctuatedFragment = string.Join("-", fragment.ToUpperInvariant().ToCharArray());
+            Assert.Throws<GameRuleException>(() => game.SubmitClue(currentPlayer.Token, punctuatedFragment));
+
+            snapshot = game.GetSnapshot();
+            Assert.Empty(snapshot.ClueHistory);
+            Assert.Equal(currentPlayer.Name, snapshot.CurrentTurnPlayerName);
+            return;
+        }
+
+        Assert.Fail("Could not draw a secret with a fragment long enough to test.");
     }
 
     [Fact]

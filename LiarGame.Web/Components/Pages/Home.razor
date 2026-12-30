@@ -196,7 +196,7 @@
 
                     @if (_session is not null && _assignment is null && !_snapshot.VoteInProgress && _playerStatus?.IsEliminated != true)
                     {
-                        <p class="small-note">Reveal your secret on your device, then submit your clue when it’s your turn.</p>
+                        <p class="small-note">Reveal your secret on your device whenever you need it.</p>
                     }
 
                     @if (_session is not null && _playerStatus?.IsEliminated != true && !_snapshot.VoteInProgress)
@@ -209,21 +209,18 @@
                             <p class="turn-feedback">Everyone gets one turn per pass. Voting opens after 3 passes, or earlier if a majority requests it.</p>
                             @if (IsMyTurn)
                             {
+                                <p class="turn-feedback">It’s your turn. Enter one clue for everyone to see; the secret and 3+ character fragments are blocked.</p>
                                 @if (_assignment is null)
                                 {
-                                    <p class="turn-feedback">It’s your turn. Reveal your secret above before entering a clue.</p>
+                                    <p class="turn-feedback">Reveal your secret above if you need to check it.</p>
                                 }
-                                else
-                                {
-                                    <p class="turn-feedback">It’s your turn. Enter one clue for everyone to see.</p>
-                                    <form class="clue-form" @onsubmit="SubmitClueAsync" @onsubmit:preventDefault>
-                                        <label for="player-clue">YOUR CLUE</label>
-                                        <textarea id="player-clue" @bind="_clueText" @bind:event="oninput" maxlength="200" rows="3" placeholder="Type a short clue..." disabled="@_busy"></textarea>
-                                        <button class="button button-primary full-button" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_clueText))">
-                                            Submit clue <span aria-hidden="true">→</span>
-                                        </button>
-                                    </form>
-                                }
+                                <form class="clue-form" @onsubmit="SubmitClueAsync" @onsubmit:preventDefault>
+                                    <label for="player-clue">YOUR CLUE</label>
+                                    <textarea id="player-clue" @bind="_clueText" @bind:event="oninput" maxlength="200" rows="3" placeholder="Type a short clue..." disabled="@_busy"></textarea>
+                                    <button class="button button-primary full-button" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_clueText))">
+                                        Submit clue <span aria-hidden="true">→</span>
+                                    </button>
+                                </form>
                             }
                             else
                             {
