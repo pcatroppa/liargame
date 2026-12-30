@@ -77,7 +77,7 @@
 
                 <div class="roster-heading">
                     <span>AT THE TABLE</span>
-                    <span>@(_snapshot is null ? (_session is null ? "Join a room" : "Connecting...") : $"{_snapshot.Players.Count} joined")</span>
+                    <span>@(_snapshot is null ? (_session is null ? "Join a room" : "Connecting...") : $"{_snapshot.Players.Count} joinedjoined")</span>
                 </div>
                 @if (_snapshot?.Players.Count > 0)
                 {
@@ -323,15 +323,14 @@
                     @if (_snapshot?.LastVoteResult is { Outcome: "liar-caught" } result)
                     {
                         <div class="secret-card game-over-card">
-                            <strong>The liar was caught!</strong>
-                            <span>@result.LiarName was the liar. The players win.</span>
+                            <strong>@result.LiarName, the liar was caught! The players win.</strong>
                             <div class="game-over-word">The word was <strong>@result.Word</strong>.</div>
                         </div>
                     }
                     else if (_snapshot?.LastVoteResult is { Outcome: "liar-wins" } winnerResult)
                     {
                         <div class="secret-card game-over-card liar-won-card">
-                            <strong>The liar wins!</strong>
+                            <strong>@winnerResult.LiarName, the liar wins!</strong>
                             @if (winnerResult.PlayerName is not null)
                             {
                                 <span>@winnerResult.PlayerName was expelled, leaving fewer than three active players.</span>
@@ -340,7 +339,6 @@
                             {
                                 <span>The round started with fewer than three players.</span>
                             }
-                            <span>@winnerResult.LiarName was the liar.</span>
                             <div class="game-over-word">The word was <strong>@winnerResult.Word</strong>.</div>
                         </div>
                     }
