@@ -375,7 +375,7 @@ h2 {
 }
 
 .roster-heading span:last-child {
-    color: #62645d;
+    color: #f5f4f0;
     letter-spacing: 0;
 }
 
@@ -436,7 +436,7 @@ h2 {
 
 .empty-roster {
     padding: 15px 0;
-    color: #666860;
+    color: #989a94;
     font-size: 12px;
 }
 
@@ -501,7 +501,7 @@ h2 {
 
 .secret-card > span:last-of-type {
     margin-top: 5px;
-    color: #878980;
+    color: #d5d5d5;
     font-size: 11px;
 }
 
@@ -520,7 +520,7 @@ h2 {
 }
 
 .waiting-card .secret-icon {
-    color: #8b8e82;
+    color: #deded7;
     background: #292a25;
 }
 
@@ -531,7 +531,7 @@ h2 {
 
 .small-note {
     margin: 12px 0 0;
-    color: #777970;
+    color: #deded7;
     font-size: 10px;
     line-height: 1.5;
     text-align: center;
@@ -562,7 +562,7 @@ h2 {
 
 .secret-label {
     margin-bottom: 7px;
-    color: #96998d;
+    color: #deded7;
     font-size: 8px;
 }
 
@@ -576,7 +576,7 @@ h2 {
 
 .secret-card .secret-hint {
     margin-top: 5px;
-    color: #999b91;
+    color: #deded7;
     font-size: 11px;
 }
 
@@ -801,7 +801,7 @@ h2 {
     justify-content: space-between;
     gap: 15px;
     margin-top: 17px;
-    color: #666860;
+    color: #d5d5d5;
     font-size: 10px;
 }
 
