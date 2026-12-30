@@ -32,13 +32,13 @@ public sealed class GameController(GameRoomManager rooms) : ControllerBase
     public ActionResult<GameSnapshot> StartRound(string roomCode, [FromBody] PlayerSession request) =>
         Execute(roomCode, game => game.StartRound(request.Token));
 
-    [HttpPost("rounds/finish")]
-    public ActionResult<GameSnapshot> EndRound(string roomCode, [FromBody] PlayerSession request) =>
-        Execute(roomCode, game => game.EndRound(request.Token));
-
     [HttpPost("assignment")]
     public ActionResult<PlayerAssignment> GetAssignment(string roomCode, [FromBody] PlayerSession request) =>
         Execute(roomCode, game => game.GetAssignment(request.Token));
+
+    [HttpPost("turns")]
+    public ActionResult<GameSnapshot> SubmitClue(string roomCode, [FromBody] ClueSubmissionRequest request) =>
+        Execute(roomCode, game => game.SubmitClue(request.Token, request.Clue ?? string.Empty));
 
     [HttpPost("player-status")]
     public ActionResult<PlayerGameStatus> GetPlayerStatus(string roomCode, [FromBody] PlayerSession request) =>
@@ -76,5 +76,7 @@ public sealed class GameController(GameRoomManager rooms) : ControllerBase
 public sealed record JoinRequest(string? Name, string? DeviceId);
 
 public sealed record PlayerSession(string Token);
+
+public sealed record ClueSubmissionRequest(string Token, string? Clue);
 
 public sealed record VoteCastRequest(string Token, string? PlayerName);

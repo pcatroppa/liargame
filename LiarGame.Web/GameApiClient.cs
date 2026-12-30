@@ -23,11 +23,11 @@ public sealed class GameApiClient(HttpClient http)
     public Task<GameSnapshot?> StartRoundAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
         PostAsync<GameSnapshot>(GamePath(roomCode, "/rounds"), new PlayerSession(token), cancellationToken);
 
-    public Task<GameSnapshot?> EndRoundAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
-        PostAsync<GameSnapshot>(GamePath(roomCode, "/rounds/finish"), new PlayerSession(token), cancellationToken);
-
     public Task<PlayerAssignment?> GetAssignmentAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
         PostAsync<PlayerAssignment>(GamePath(roomCode, "/assignment"), new PlayerSession(token), cancellationToken);
+
+    public Task<GameSnapshot?> SubmitClueAsync(string roomCode, string token, string clue, CancellationToken cancellationToken = default) =>
+        PostAsync<GameSnapshot>(GamePath(roomCode, "/turns"), new ClueSubmission(token, clue), cancellationToken);
 
     public Task<PlayerGameStatus?> GetPlayerStatusAsync(string roomCode, string token, CancellationToken cancellationToken = default) =>
         PostAsync<PlayerGameStatus>(GamePath(roomCode, "/player-status"), new PlayerSession(token), cancellationToken);
@@ -77,6 +77,7 @@ public sealed class GameApiClient(HttpClient http)
     private sealed record ApiError(string? Message);
     private sealed record JoinRequest(string Name, string DeviceId);
     private sealed record PlayerSession(string Token);
+    private sealed record ClueSubmission(string Token, string Clue);
     private sealed record VoteCastRequest(string Token, string PlayerName);
 }
 
@@ -87,6 +88,9 @@ public sealed record GameSnapshot(
     bool RoundInProgress,
     string? CaptainName,
     string? FirstPlayerName,
+    string? CurrentTurnPlayerName,
+    int PassesSinceLastVote,
+    IReadOnlyList<ClueEntry> ClueHistory,
     IReadOnlyList<string> Players,
     int WordCount,
     bool VoteInProgress,
@@ -100,6 +104,8 @@ public sealed record GameSnapshot(
     IReadOnlyList<VoteTally> VoteTallies,
     IReadOnlyList<string> EliminatedPlayers,
     VoteResult? LastVoteResult);
+
+public sealed record ClueEntry(int TurnNumber, string PlayerName, string Clue);
 
 public sealed record VoteTally(string PlayerName, int VotesReceived, bool HasVoted);
 

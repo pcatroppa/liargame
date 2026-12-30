@@ -194,13 +194,42 @@
                         </div>
                     }
 
-                    @if (IsCaptain)
+                    @if (_session is not null && _assignment is null && !_snapshot.VoteInProgress && _playerStatus?.IsEliminated != true)
                     {
-                        <button class="button button-secondary full-button" @onclick="EndRoundAsync" disabled="@_busy">End round <span aria-hidden="true">→</span></button>
+                        <p class="small-note">Reveal your secret on your device, then submit your clue when it’s your turn.</p>
                     }
-                    else if (_session is not null && _assignment is null && !_snapshot.VoteInProgress && _playerStatus?.IsEliminated != true)
+
+                    @if (_session is not null && _playerStatus?.IsEliminated != true && !_snapshot.VoteInProgress)
                     {
-                        <p class="small-note">Pass the device around. Only reveal when it’s your turn.</p>
+                        <section class="turn-panel">
+                            <div class="turn-panel-heading">
+                                <p class="eyebrow">CLUE TURN</p>
+                                <span>@_snapshot.PassesSinceLastVote / 3 passes</span>
+                            </div>
+                            <p class="turn-feedback">Everyone gets one turn per pass. Voting opens after 3 passes, or earlier if a majority requests it.</p>
+                            @if (IsMyTurn)
+                            {
+                                @if (_assignment is null)
+                                {
+                                    <p class="turn-feedback">It’s your turn. Reveal your secret above before entering a clue.</p>
+                                }
+                                else
+                                {
+                                    <p class="turn-feedback">It’s your turn. Enter one clue for everyone to see.</p>
+                                    <form class="clue-form" @onsubmit="SubmitClueAsync" @onsubmit:preventDefault>
+                                        <label for="player-clue">YOUR CLUE</label>
+                                        <textarea id="player-clue" @bind="_clueText" @bind:event="oninput" maxlength="200" rows="3" placeholder="Type a short clue..." disabled="@_busy"></textarea>
+                                        <button class="button button-primary full-button" type="submit" disabled="@(_busy || string.IsNullOrWhiteSpace(_clueText))">
+                                            Submit clue <span aria-hidden="true">→</span>
+                                        </button>
+                                    </form>
+                                }
+                            }
+                            else
+                            {
+                                <p class="turn-feedback">Waiting for @_snapshot.CurrentTurnPlayerName to submit a clue.</p>
+                            }
+                        </section>
                     }
 
                     @if (_session is not null)
@@ -364,6 +393,25 @@
                         <p class="small-note">Whoever starts becomes captain. The word and liar are picked at random.</p>
                     }
                 }
+                @if (_snapshot is { ClueHistory.Count: > 0 })
+                {
+                    <section class="clue-history">
+                        <div class="clue-history-heading">
+                            <p class="eyebrow">CLUES THIS ROUND</p>
+                            <span>@_snapshot.ClueHistory.Count turns</span>
+                        </div>
+                        <ol>
+                            @foreach (var entry in _snapshot.ClueHistory)
+                            {
+                                <li>
+                                    <span class="clue-turn-number">TURN @entry.TurnNumber</span>
+                                    <strong>@entry.PlayerName</strong>
+                                    <p>@entry.Clue</p>
+                                </li>
+                            }
+                        </ol>
+                    </section>
+                }
             </section>
         </div>
 
@@ -385,14 +433,16 @@
     private string _playerName = string.Empty;
     private string _roomCode = string.Empty;
     private string _deviceId = string.Empty;
+    private string _clueText = string.Empty;
     private string? _error;
     private DateTimeOffset _lastHeartbeatSentAt = DateTimeOffset.MinValue;
     private bool _busy;
 
-    private bool IsCaptain =>
+    private bool IsMyTurn =>
         _session is not null &&
         _snapshot?.RoundInProgress == true &&
-        string.Equals(_session.Name, _snapshot.CaptainName, StringComparison.OrdinalIgnoreCase);
+        !_snapshot.VoteInProgress &&
+        string.Equals(_session.Name, _snapshot.CurrentTurnPlayerName, StringComparison.OrdinalIgnoreCase);
 
     private bool HasGameEnded =>
         _snapshot?.LastVoteResult?.Outcome is "liar-caught" or "liar-wins";
@@ -561,31 +611,6 @@
         }
     }
 
-    private async Task EndRoundAsync()
-    {
-        if (_session is null)
-        {
-            return;
-        }
-
-        _busy = true;
-        _error = null;
-        try
-        {
-            _snapshot = await GameApi.EndRoundAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
-            _assignment = null;
-            await RefreshPlayerStatusAsync();
-        }
-        catch (HttpRequestException exception)
-        {
-            _error = exception.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
     private async Task RevealAssignmentAsync()
     {
         if (_session is null)
@@ -598,6 +623,35 @@
         try
         {
             _assignment = await GameApi.GetAssignmentAsync(_session.RoomCode, _session.Token, _stopPolling.Token);
+        }
+        catch (HttpRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task SubmitClueAsync()
+    {
+        if (_session is null || string.IsNullOrWhiteSpace(_clueText))
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            await GameApi.SubmitClueAsync(
+                _session.RoomCode,
+                _session.Token,
+                _clueText,
+                _stopPolling.Token);
+            _clueText = string.Empty;
+            await RefreshGameAsync();
         }
         catch (HttpRequestException exception)
         {
