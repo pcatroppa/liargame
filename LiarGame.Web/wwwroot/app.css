@@ -129,7 +129,7 @@ h1 span {
 .intro-copy {
     max-width: 490px;
     margin: 0 auto;
-    color: #9a9c94;
+    color: #f5f4f0;
     font-size: 14px;
     line-height: 1.7;
 }
@@ -179,20 +179,20 @@ h2 {
 }
 
 .seat-count span {
-    color: #85877f;
+    color: #dededa;
     font-size: 8px;
 }
 
 .muted {
     margin: 0 0 20px;
-    color: #9a9c94;
+    color: #f5f4f0;
     font-size: 13px;
 }
 
 .join-form label {
     display: block;
     margin-bottom: 8px;
-    color: #85877f;
+    color: #dededa;
     font: 10px 'DM Mono', monospace;
     letter-spacing: .1em;
 }
@@ -262,7 +262,7 @@ h2 {
 }
 
 .room-code-card span {
-    color: #85877f;
+    color: #f5f4f0;
     font: 9px 'DM Mono', monospace;
     letter-spacing: .1em;
 }
@@ -342,7 +342,7 @@ h2 {
 }
 
 .joined-copy span {
-    color: #8f9188;
+    color: #f5f4f0;
     font-size: 11px;
 }
 
@@ -370,7 +370,7 @@ h2 {
     display: flex;
     justify-content: space-between;
     margin: 25px 0 12px;
-    color: #84867e;
+    color: #f5f4f0;
     font-size: 9px;
 }
 
@@ -455,7 +455,7 @@ h2 {
     align-items: center;
     gap: 8px;
     margin: -5px 0 15px;
-    color: #b4b6ac;
+    color: #d5d5d5;
     font-size: 11px;
 }
 
@@ -631,7 +631,7 @@ h2 {
 .vote-feedback,
 .vote-request-count {
     margin: 0;
-    color: #9a9c94;
+    color: #f5f4f0;
     font-size: 12px;
     line-height: 1.5;
 }
@@ -687,7 +687,7 @@ h2 {
 }
 
 .vote-status.waiting-vote {
-    color: #9a9c94;
+    color: #f6f5f1;
 }
 
 .undo-vote-button {
@@ -741,7 +741,7 @@ h2 {
 
 .game-over-word {
     margin-top: 7px;
-    color: #9a9c94;
+    color: #f5f4f0;
     font-size: 12px;
 }
 
