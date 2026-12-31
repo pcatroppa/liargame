@@ -70,7 +70,7 @@
                             <strong>@_session.Name</strong>
                             <span>You’re in. Keep your screen to yourself.</span>
                         </div>
-                        <button class="leave-button" @onclick="LeaveGameAsync" disabled="@_busy">Leave game</button>
+                        <button class="leave-button" @onclick="RequestLeave" disabled="@_busy">Leave game</button>
                         <span class="checkmark" aria-label="Joined">✓</span>
                     </div>
                 }
@@ -417,6 +417,21 @@
             <span>@(_session is null ? "Create or join a room" : _snapshot is null ? "Connecting to room..." : $"{_snapshot.WordCount} words in the deck")</span>
         </footer>
     </main>
+    @if (_confirmingLeave)
+    {
+        <div class="leave-confirm-backdrop">
+            <section class="leave-confirm" role="dialog" aria-modal="true" aria-labelledby="leave-confirm-title">
+                <h2 id="leave-confirm-title">Leave this game?</h2>
+                <p>@(_snapshot?.RoundInProgress == true
+                    ? "Leaving will end this round for everyone."
+                    : "You will leave this room.")</p>
+                <div class="leave-confirm-actions">
+                    <button class="button button-secondary" @onclick="CancelLeave">Stay</button>
+                    <button class="button leave-confirm-action" @onclick="LeaveGameAsync" disabled="@_busy">Leave game</button>
+                </div>
+            </section>
+        </div>
+    }
 </div>
 
 @code {
@@ -435,6 +450,7 @@
     private DateTimeOffset _lastHeartbeatSentAt = DateTimeOffset.MinValue;
     private bool _busy;
     private bool _clueRejected;
+    private bool _confirmingLeave;
 
     private bool IsMyTurn =>
         _session is not null &&
@@ -544,14 +560,18 @@
         }
     }
 
+    private void RequestLeave() => _confirmingLeave = true;
+
+    private void CancelLeave() => _confirmingLeave = false;
+
     private async Task LeaveGameAsync()
     {
-        if (_session is null ||
-            !await JavaScript.InvokeAsync<bool>("liarGame.confirmLeave", _snapshot?.RoundInProgress == true))
+        if (_session is null)
         {
             return;
         }
 
+        _confirmingLeave = false;
         _busy = true;
         _error = null;
         try
