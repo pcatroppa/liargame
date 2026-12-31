@@ -36,10 +36,5 @@ window.liarGame = {
         localStorage.removeItem("liargame.name");
         localStorage.removeItem("liargame.roomCode");
     },
-    copyText: text => navigator.clipboard.writeText(text),
-    confirmLeave: (roundInProgress) => window.confirm(
-        roundInProgress
-            ? "Leaving will end this round for everyone. Leave the game?"
-            : "Leave the game?"
-    )
+    copyText: text => navigator.clipboard.writeText(text)
 };
